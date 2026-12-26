@@ -1,17 +1,24 @@
 import asyncio
 import base64
+import json
 import time
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from .audio import join_wavs
 from .config import Settings
 from .text import split_text
+
+SpeechFile = Annotated[UploadFile, File(description="Spanish speech, up to 25 MB")]
+Voice = Annotated[str | None, Form()]
+# 0 reduces the Spanish accent carried over from the reference voice.
+CfgWeight = Annotated[float, Form(ge=0.0, le=1.0)]
 
 
 class Timings(BaseModel):
@@ -87,41 +94,38 @@ def create_app(
             content={"status": "ready" if ready else "waiting", "services": services},
         )
 
-    @app.post("/v1/speech-translate")
-    async def speech_translate(
-        file: Annotated[UploadFile, File(description="Spanish speech, up to 25 MB")],
-        voice: Annotated[str | None, Form()] = None,
-        # 0 reduces the Spanish accent carried over from the reference voice.
-        cfg_weight: Annotated[float, Form(ge=0.0, le=1.0)] = 0.0,
-    ) -> SpeechTranslation:
-        client = app.state.client
-        started = time.perf_counter()
-
+    async def transcribe(file: UploadFile) -> dict:
         response = await call(
-            client,
+            app.state.client,
             "stt",
             f"{settings.stt_url}/v1/transcribe",
             files={"file": (file.filename or "audio", file.file)},
             data={"language": "es"},
         )
         transcription = response.json()
-        transcribed = time.perf_counter()
         if not transcription["text"]:
             raise HTTPException(422, "No speech was detected in the audio")
+        return transcription
 
+    async def translate(text: str) -> str:
         response = await call(
-            client,
+            app.state.client,
             "translate",
             f"{settings.translate_url}/v1/translate",
-            json={"text": transcription["text"]},
+            json={"text": text},
         )
-        translated_text = response.json()["text"]
-        translated = time.perf_counter()
+        translated = response.json()["text"]
+        if not translated.strip():
+            raise HTTPException(502, "The translate service returned no text")
+        return translated
 
-        wavs = []
-        for chunk in split_text(translated_text):
+    async def synthesize(
+        text: str, voice: str | None, cfg_weight: float
+    ) -> AsyncIterator[bytes]:
+        """Yield one WAV file per sentence, as soon as each one is ready."""
+        for chunk in split_text(text):
             response = await call(
-                client,
+                app.state.client,
                 "tts",
                 f"{settings.tts_url}/v1/synthesize",
                 json={
@@ -131,9 +135,18 @@ def create_app(
                     "cfg_weight": cfg_weight,
                 },
             )
-            wavs.append(response.content)
-        if not wavs:
-            raise HTTPException(502, "The translate service returned no text")
+            yield response.content
+
+    @app.post("/v1/speech-translate")
+    async def speech_translate(
+        file: SpeechFile, voice: Voice = None, cfg_weight: CfgWeight = 0.0
+    ) -> SpeechTranslation:
+        started = time.perf_counter()
+        transcription = await transcribe(file)
+        transcribed = time.perf_counter()
+        translated_text = await translate(transcription["text"])
+        translated = time.perf_counter()
+        wavs = [wav async for wav in synthesize(translated_text, voice, cfg_weight)]
         audio, audio_seconds = join_wavs(wavs)
         finished = time.perf_counter()
 
@@ -150,6 +163,41 @@ def create_app(
             ),
             audio_base64=base64.b64encode(audio).decode(),
         )
+
+    @app.post(
+        "/v1/speech-translate/stream",
+        response_class=StreamingResponse,
+        responses={200: {"content": {"application/x-ndjson": {}}}},
+    )
+    async def speech_translate_stream(
+        file: SpeechFile, voice: Voice = None, cfg_weight: CfgWeight = 0.0
+    ):
+        """Same translation, sent as one JSON event per line as it progresses.
+
+        Events: `transcription`, `translation`, one `audio` per sentence and
+        `done`; or `error` if something fails midway. `seconds` counts from the
+        start of the request.
+        """
+        started = time.perf_counter()
+        # Done before answering, so its failures still get a proper HTTP status.
+        transcription = await transcribe(file)
+
+        def event(type: str, **data) -> str:
+            seconds = round(time.perf_counter() - started, 3)
+            return json.dumps({"type": type, "seconds": seconds, **data}) + "\n"
+
+        async def events() -> AsyncIterator[str]:
+            yield event("transcription", text=transcription["text"])
+            try:
+                translated_text = await translate(transcription["text"])
+                yield event("translation", text=translated_text)
+                async for wav in synthesize(translated_text, voice, cfg_weight):
+                    yield event("audio", audio_base64=base64.b64encode(wav).decode())
+                yield event("done")
+            except HTTPException as exc:
+                yield event("error", status=exc.status_code, detail=exc.detail)
+
+        return StreamingResponse(events(), media_type="application/x-ndjson")
 
     return app
 

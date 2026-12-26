@@ -29,7 +29,16 @@ def make_wav(frames, rate=24000):
     ],
 )
 def test_split_text(text, expected):
-    assert split_text(text, limit=12) == expected
+    assert split_text(text, limit=12, minimum=5) == expected
+
+
+def test_each_sentence_is_a_chunk_unless_it_is_short():
+    assert split_text(
+        "This sentence is long enough. This other one is as well. Right? Thanks."
+    ) == ["This sentence is long enough.", "This other one is as well. Right? Thanks."]
+    assert split_text("Hi. This sentence is long enough.") == [
+        "Hi. This sentence is long enough."
+    ]
 
 
 def test_split_text_keeps_every_word_within_the_limit():

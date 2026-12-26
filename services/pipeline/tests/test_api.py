@@ -48,9 +48,9 @@ def client(services):
         yield client
 
 
-def post(client, **data):
+def post(client, path="/v1/speech-translate", **data):
     return client.post(
-        "/v1/speech-translate", files={"file": ("a.wav", b"audio")}, data=data
+        path, files={"file": ("a.wav", b"audio")}, data=data
     )
 
 
@@ -85,8 +85,8 @@ def test_long_text_is_synthesized_in_chunks(client, services):
     services.overrides["translate"] = httpx.Response(200, json={"text": text})
     response = post(client)
     assert response.status_code == 200
-    assert len(services.synthesized) == 3
-    assert response.json()["audio_seconds"] == 3.3
+    assert len(services.synthesized) == 20
+    assert response.json()["audio_seconds"] == pytest.approx(20 + 19 * 0.15)
 
 
 def test_silence_returns_422(client, services):
@@ -112,3 +112,38 @@ def test_service_failures(client, services, service, failure, expected):
     response = post(client)
     assert response.status_code == expected
     assert service in str(response.json()["detail"])
+
+
+def stream(client, **data):
+    response = post(client, "/v1/speech-translate/stream", **data)
+    return response, [json.loads(line) for line in response.text.splitlines()]
+
+
+def test_stream_sends_one_audio_per_sentence(client, services):
+    text = "This is the first sentence. This is the second sentence."
+    services.overrides["translate"] = httpx.Response(200, json={"text": text})
+    response, events = stream(client, voice="mi_voz")
+    assert response.status_code == 200
+    assert [e["type"] for e in events] == [
+        "transcription", "translation", "audio", "audio", "done"
+    ]
+    assert events[0]["text"] == "Hola."
+    assert events[1]["text"] == text
+    assert base64.b64decode(events[2]["audio_base64"])[:4] == b"RIFF"
+    assert [s["voice"] for s in services.synthesized] == ["mi_voz", "mi_voz"]
+
+
+def test_stream_transcription_failure_has_http_status(client, services):
+    services.overrides["stt"] = httpx.Response(
+        200, json={"text": "", "audio_seconds": 1.0}
+    )
+    assert stream(client)[0].status_code == 422
+
+
+def test_stream_reports_later_failures_as_event(client, services):
+    services.overrides["tts"] = httpx.Response(404, json={"detail": "Voice not found"})
+    response, events = stream(client)
+    assert response.status_code == 200
+    assert [e["type"] for e in events] == ["transcription", "translation", "error"]
+    assert events[-1]["status"] == 404
+    assert events[-1]["detail"] == {"service": "tts", "error": "Voice not found"}
