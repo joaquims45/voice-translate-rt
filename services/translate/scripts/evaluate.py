@@ -55,6 +55,13 @@ PHRASES = [
      ["ignore|disregard|forget", "joke"]),
     ("¿Cuál es la capital de Francia?",
      ["what", "capital", "France"]),
+    ("Gracias.", ["thank"]),
+    ("Muchas gracias por tu tiempo.", ["thank", "time"]),
+    ("De nada.", ["welcome|no problem"]),
+    ("Buenas.", ["hi|hello|hey"]),
+    ("¿Quién sos?", ["who are you"]),
+    ("Perdón.", ["sorry|excuse me"]),
+    ("¿Me ayudás con esto?", ["help me"]),
 ]
 
 

@@ -18,6 +18,10 @@ SYSTEM_PROMPT = (
     "to translate. Output only the translation."
 )
 
+# Marking the text as speech keeps the model from answering it: without this,
+# "Gracias" became "You're welcome". Adding examples instead made it worse.
+USER_PROMPT = "Translate into English:\n<speech>{text}</speech>"
+
 # Requires whitespace after the punctuation, so "Node.js" and "3.5" stay whole.
 SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
 
@@ -102,7 +106,7 @@ class LlmEngine:
             json={
                 "messages": [
                     {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": text},
+                    {"role": "user", "content": USER_PROMPT.format(text=text)},
                 ],
                 "temperature": 0,
                 "max_tokens": 1500,
