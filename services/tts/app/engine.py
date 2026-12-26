@@ -32,6 +32,9 @@ class ChatterboxEngine:
         self.status = "loading"
         self._model = None
         self._default_conds = None
+        # Last voice used: (path, modification time, size) and its conditionals.
+        self._voice_key = None
+        self._voice_conds = None
         # The model stores the active voice as instance state, so only one
         # synthesis may run at a time.
         self._lock = threading.Lock()
@@ -83,13 +86,7 @@ class ChatterboxEngine:
             if voice_path is None:
                 self._model.conds = self._default_conds
             else:
-                try:
-                    self._model.prepare_conditionals(
-                        str(voice_path), exaggeration=exaggeration
-                    )
-                except Exception as exc:
-                    logger.exception("Could not process the reference audio")
-                    raise InvalidVoiceError(voice_path.name) from exc
+                self._use_voice(voice_path, exaggeration)
 
             audio = self._model.generate(
                 text,
@@ -102,3 +99,16 @@ class ChatterboxEngine:
                 sample_rate=self._model.sr,
                 generation_seconds=time.perf_counter() - started,
             )
+
+    def _use_voice(self, path: Path, exaggeration: float) -> None:
+        """Activate a voice, reusing it when it was also the previous one."""
+        try:
+            stat = path.stat()
+            key = (path, stat.st_mtime_ns, stat.st_size)
+            if key != self._voice_key:
+                self._model.prepare_conditionals(str(path), exaggeration=exaggeration)
+                self._voice_key, self._voice_conds = key, self._model.conds
+        except Exception as exc:
+            logger.exception("Could not process the reference audio")
+            raise InvalidVoiceError(path.name) from exc
+        self._model.conds = self._voice_conds
