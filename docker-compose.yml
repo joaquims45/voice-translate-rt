@@ -69,6 +69,27 @@ services:
       start_period: 20m
     restart: unless-stopped
 
+  translate:
+    build:
+      context: ./services/translate
+      target: runtime
+    image: voxera-translate
+    ports:
+      - "127.0.0.1:${TRANSLATE_PORT:-8002}:8000"
+    environment:
+      TRANSLATE_THREADS: ${TRANSLATE_THREADS:-4}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
   tts-test:
     profiles: [test]
     build:
@@ -82,6 +103,13 @@ services:
       context: ./services/stt
       target: test
     image: voxera-stt-test
+
+  translate-test:
+    profiles: [test]
+    build:
+      context: ./services/translate
+      target: test
+    image: voxera-translate-test
 
 volumes:
   hf-cache:
