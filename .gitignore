@@ -1,0 +1,22 @@
+# Secrets
+.env
+
+# Voice samples and generated audio are personal data
+voices/*
+!voices/.gitkeep
+outputs/*
+!outputs/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node (future frontend)
+node_modules/
+dist/
+
+.vscode/
+.idea/
