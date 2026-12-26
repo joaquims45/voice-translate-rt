@@ -10,6 +10,15 @@ from .config import Settings
 
 logger = logging.getLogger("uvicorn.error")
 
+# With very short texts the model sometimes repeats them ("Hello. Hello.") or
+# keeps talking. It shows in the duration, so those are generated again.
+SHORT_TEXT_CHARS = 40
+MAX_ATTEMPTS = 3
+
+
+def longest_expected_seconds(text: str) -> float:
+    return 0.8 + 0.08 * len(text)
+
 
 class InvalidVoiceError(Exception):
     """The reference audio exists but cannot be used."""
@@ -88,14 +97,21 @@ class ChatterboxEngine:
             else:
                 self._use_voice(voice_path, exaggeration)
 
-            audio = self._model.generate(
-                text,
-                language_id=language,
-                exaggeration=exaggeration,
-                cfg_weight=cfg_weight,
-            )
+            samples = None
+            for _ in range(MAX_ATTEMPTS if len(text) <= SHORT_TEXT_CHARS else 1):
+                audio = self._model.generate(
+                    text,
+                    language_id=language,
+                    exaggeration=exaggeration,
+                    cfg_weight=cfg_weight,
+                )
+                attempt = audio.squeeze(0).cpu().numpy()
+                if samples is None or len(attempt) < len(samples):
+                    samples = attempt
+                if len(samples) / self._model.sr <= longest_expected_seconds(text):
+                    break
             return Synthesis(
-                samples=audio.squeeze(0).cpu().numpy(),
+                samples=samples,
                 sample_rate=self._model.sr,
                 generation_seconds=time.perf_counter() - started,
             )
