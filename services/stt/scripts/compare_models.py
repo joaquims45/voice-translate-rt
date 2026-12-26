@@ -9,12 +9,16 @@ exact words.
 import argparse
 import json
 import re
+import sys
 import time
 import unicodedata
 import urllib.request
 from pathlib import Path
 
 from faster_whisper import WhisperModel
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from app.engine import load_glossary  # noqa: E402
 
 PHRASES = {
     "presentacion": (
@@ -30,6 +34,17 @@ PHRASES = {
     ),
     "rioplatense": (
         "Che, si vos querés, mañana revisamos el pull request y lo mergeamos."
+    ),
+    "tests": (
+        "Escribimos los tests con Jest y los corremos en GitHub Actions "
+        "antes de cada release."
+    ),
+    "frontend": (
+        "El frontend está hecho en React con TypeScript y consume una API REST."
+    ),
+    "datos": "Guardamos la sesión en Redis y los datos en PostgreSQL.",
+    "cotidiana": (
+        "Ayer fui al supermercado y después cociné una tarta de verduras."
     ),
 }
 
@@ -74,6 +89,9 @@ def main() -> None:
     parser.add_argument("--models", nargs="+", default=["small", "large-v3-turbo"])
     parser.add_argument("--samples", type=Path, help="directory with your recordings")
     parser.add_argument("--voice", help="TTS voice for the synthetic samples")
+    parser.add_argument(
+        "--glossary", type=Path, default=Path("/config/glossary.txt")
+    )
     parser.add_argument("--tts-url", default="http://tts:8000")
     args = parser.parse_args()
 
@@ -87,6 +105,7 @@ def main() -> None:
     if not samples:
         parser.error(f"no .txt references found in {directory}")
 
+    hotwords = load_glossary(args.glossary)
     for name in args.models:
         model = WhisperModel(name, device="cuda", compute_type="int8_float16")
         # Warm up so the first phrase is not penalized.
@@ -99,7 +118,7 @@ def main() -> None:
             expected = words(reference.read_text(encoding="utf-8"))
             started = time.perf_counter()
             segments, info = model.transcribe(
-                str(path), language="es", vad_filter=True
+                str(path), language="es", vad_filter=True, hotwords=hotwords
             )
             text = " ".join(s.text.strip() for s in segments)
             elapsed += time.perf_counter() - started
