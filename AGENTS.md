@@ -16,6 +16,8 @@ Equipo de referencia: RTX 3060 de 12 GB, 32 GB de RAM, i7-12700KF, Windows 11 co
 
 Fase 1 en curso: el servicio de clonación existe; falta evaluar el parecido con una muestra de voz real.
 
+Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el modelo: entre 4,3 y 5,5 s para generar frases de 6,6 a 8,8 s (RTF de 0,63 a 0,67) y 3,5 GB de VRAM reservada como máximo. El audio se entrega completo, sin streaming.
+
 ## Estructura
 
 | Ruta | Contenido |
