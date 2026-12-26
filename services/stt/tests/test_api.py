@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.config import Settings
-from app.engine import InvalidAudioError, Segment, Transcription
+from app.engine import InvalidAudioError, Segment, Transcription, load_glossary
 from app.main import create_app
 
 
@@ -78,3 +78,12 @@ def test_large_file_returns_413(client, engine, monkeypatch):
 def test_invalid_input_returns_422(client):
     assert client.post("/v1/transcribe").status_code == 422
     assert post(client, language="xx").status_code == 422
+
+
+def test_load_glossary(tmp_path):
+    path = tmp_path / "glossary.txt"
+    assert load_glossary(path) is None
+    path.write_text("# comment\n\n", encoding="utf-8")
+    assert load_glossary(path) is None
+    path.write_text("# comment\nNode.js\n\n pull request \n", encoding="utf-8")
+    assert load_glossary(path) == "Node.js, pull request"

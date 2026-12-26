@@ -2,6 +2,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import BinaryIO
 
 from .config import Settings
@@ -13,6 +14,16 @@ SAMPLE_RATE = 16000
 
 class InvalidAudioError(Exception):
     """The uploaded file cannot be decoded as audio."""
+
+
+def load_glossary(path: Path) -> str | None:
+    """Read one term per line, skipping comments, as a Whisper hotwords string."""
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return None
+    terms = [t for line in lines if (t := line.strip()) and not t.startswith("#")]
+    return ", ".join(terms) or None
 
 
 @dataclass
@@ -87,6 +98,8 @@ class WhisperEngine:
                 vad_filter=True,
                 vad_parameters={"min_silence_duration_ms": 500, "speech_pad_ms": 200},
                 condition_on_previous_text=False,
+                # Read every time so edits apply without a restart.
+                hotwords=load_glossary(self.settings.glossary),
             )
             segments = [
                 Segment(round(s.start, 2), round(s.end, 2), s.text.strip())

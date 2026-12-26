@@ -1,0 +1,26 @@
+# Términos que Whisper debe reconocer, uno por línea. Los cambios se aplican
+# en la siguiente transcripción. Conviene mantener la lista corta (unos 50
+# términos): Whisper ignora lo que excede su límite.
+Node.js
+React
+TypeScript
+JavaScript
+Python
+Docker
+Kubernetes
+GitHub
+PostgreSQL
+Redis
+API REST
+backend
+frontend
+endpoint
+deploy
+release
+rollback
+branch
+pull request
+mergeamos
+code review
+tests
+memory leak
