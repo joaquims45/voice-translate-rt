@@ -1,0 +1,46 @@
+name: voxera
+
+services:
+  tts:
+    build:
+      context: ./services/tts
+      target: runtime
+    image: voxera-tts
+    ports:
+      - "127.0.0.1:${TTS_PORT:-8000}:8000"
+    environment:
+      TTS_DEVICE: ${TTS_DEVICE:-cuda}
+      TTS_MODEL: ${TTS_MODEL:-v3}
+    volumes:
+      - hf-cache:/cache/huggingface
+      - ./voices:/data/voices:ro
+      - ./outputs:/data/outputs
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # The first start downloads about 3.2 GB of model weights.
+      start_period: 20m
+    restart: unless-stopped
+
+  tts-test:
+    profiles: [test]
+    build:
+      context: ./services/tts
+      target: test
+    image: voxera-tts-test
+
+volumes:
+  hf-cache:
