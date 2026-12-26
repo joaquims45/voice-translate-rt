@@ -4,7 +4,7 @@ Guía para agentes y personas que trabajen en este repositorio.
 
 ## Objetivo
 
-VOXERA traduce voz del español al inglés conservando la voz de quien habla. Todo corre localmente, sin APIs pagas ni créditos externos.
+Voice Translate in Real Time traduce voz del español al inglés conservando la voz de quien habla. Todo corre localmente, sin APIs pagas ni créditos externos.
 
 ```
 Micrófono → STT (es) → Traducción es→en → TTS con voz clonada (en) → Audio
@@ -14,7 +14,7 @@ Equipo de referencia: RTX 3060 de 12 GB, 32 GB de RAM, i7-12700KF, Windows 11 co
 
 ## Estado
 
-La aplicación web (fase 5) permite grabar, clonar una voz y traducir por turnos. Queda pendiente de las fases 1 a 3: evaluar la clonación y el reconocimiento de voz con grabaciones reales.
+La aplicación web (fase 5) permite grabar, clonar una voz y traducir por turnos. La clonación se validó con una voz real. Queda pendiente evaluar con grabaciones reales la pronunciación del inglés y el reconocimiento de voz.
 
 Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el modelo: entre 4,3 y 5,5 s para generar frases de 6,6 a 8,8 s (RTF de 0,63 a 0,67) y 3,5 GB de VRAM reservada como máximo. El audio se entrega completo, sin streaming.
 
@@ -66,7 +66,8 @@ No uses `docker compose down -v` salvo que quieras volver a descargar los modelo
 - [x] Servicio FastAPI con Chatterbox Multilingual V3
 - [x] Docker con GPU
 - [x] Benchmark con tres frases: presentación, explicación técnica y entrevista
-- [ ] Evaluar el parecido y la pronunciación con una muestra propia
+- [x] Evaluar el parecido con una muestra propia: el usuario confirmó que la voz se parece a la suya (2026-12-26)
+- [ ] Evaluar la pronunciación y el acento en inglés con esa muestra
 
 **Criterio de salida:** la voz generada se reconoce como la original y el inglés se entiende sin esfuerzo. Si no se cumple, evaluar OpenVoice V2 antes de seguir.
 
