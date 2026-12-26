@@ -90,6 +90,30 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  pipeline:
+    build:
+      context: ./services/pipeline
+      target: runtime
+    image: voxera-pipeline
+    ports:
+      - "127.0.0.1:${PIPELINE_PORT:-8003}:8000"
+    volumes:
+      - ./voices:/data/voices:ro
+      - ./outputs:/data/outputs
+    depends_on: [stt, translate, tts]
+    healthcheck:
+      # Healthy only when the three services it uses are ready.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20m
+    restart: unless-stopped
+
   tts-test:
     profiles: [test]
     build:
@@ -110,6 +134,13 @@ services:
       context: ./services/translate
       target: test
     image: voxera-translate-test
+
+  pipeline-test:
+    profiles: [test]
+    build:
+      context: ./services/pipeline
+      target: test
+    image: voxera-pipeline-test
 
 volumes:
   hf-cache:
