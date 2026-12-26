@@ -35,12 +35,53 @@ services:
       start_period: 20m
     restart: unless-stopped
 
+  stt:
+    build:
+      context: ./services/stt
+      target: runtime
+    image: voxera-stt
+    ports:
+      - "127.0.0.1:${STT_PORT:-8001}:8000"
+    environment:
+      STT_DEVICE: ${STT_DEVICE:-cuda}
+      STT_MODEL: ${STT_MODEL:-large-v3-turbo}
+      STT_COMPUTE_TYPE: ${STT_COMPUTE_TYPE:-int8_float16}
+    volumes:
+      - hf-cache:/cache/huggingface
+      - ./outputs:/data/outputs
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # The first start downloads about 1.6 GB of model weights.
+      start_period: 20m
+    restart: unless-stopped
+
   tts-test:
     profiles: [test]
     build:
       context: ./services/tts
       target: test
     image: voxera-tts-test
+
+  stt-test:
+    profiles: [test]
+    build:
+      context: ./services/stt
+      target: test
+    image: voxera-stt-test
 
 volumes:
   hf-cache:
