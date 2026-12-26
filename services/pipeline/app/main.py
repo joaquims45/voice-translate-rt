@@ -67,7 +67,7 @@ def create_app(
             app.state.client = client
             yield
 
-    app = FastAPI(title="VOXERA Pipeline", lifespan=lifespan)
+    app = FastAPI(title="Voice Translate in Real Time - Pipeline", lifespan=lifespan)
 
     @app.get("/health")
     async def health():

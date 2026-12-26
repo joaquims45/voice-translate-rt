@@ -21,7 +21,7 @@ def create_app(engine=None, settings: Settings | None = None) -> FastAPI:
         threading.Thread(target=engine.load, daemon=True).start()
         yield
 
-    app = FastAPI(title="VOXERA STT", lifespan=lifespan)
+    app = FastAPI(title="Voice Translate in Real Time - STT", lifespan=lifespan)
 
     @app.get("/health")
     def health():

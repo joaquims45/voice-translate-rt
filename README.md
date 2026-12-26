@@ -1,4 +1,4 @@
-# VOXERA (voice-translate-rt)
+# Voice Translate in Real Time
 
 Traducción de voz del español al inglés conservando la voz de quien habla, con modelos locales.
 

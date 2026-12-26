@@ -24,7 +24,7 @@ def create_app(engine_factory=None) -> FastAPI:
         app.state.engine = engine_factory()
         yield
 
-    app = FastAPI(title="VOXERA Translate", lifespan=lifespan)
+    app = FastAPI(title="Voice Translate in Real Time - Translate", lifespan=lifespan)
 
     @app.get("/health")
     def health():

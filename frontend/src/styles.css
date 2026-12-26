@@ -30,7 +30,7 @@ main {
 }
 
 h1, h2, p, ol { margin: 0; }
-h1 { font-size: 1.5rem; letter-spacing: 0.08em; }
+h1 { font-size: 1.6rem; line-height: 1.25; }
 h2 { font-size: 1rem; margin-bottom: 0.75rem; }
 header p, .status, .meta, .source, .file { color: var(--muted); }
 

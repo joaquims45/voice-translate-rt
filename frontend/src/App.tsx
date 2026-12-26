@@ -74,7 +74,7 @@ export function App() {
   return (
     <main>
       <header>
-        <h1>VOXERA</h1>
+        <h1>Voice Translate in Real Time</h1>
         <p>Hablá en español y escuchate en inglés. Todo se procesa en tu PC.</p>
       </header>
 
@@ -144,7 +144,7 @@ export function App() {
                   {formatSeconds(turn.timings.transcribe)}, traducir{" "}
                   {formatSeconds(turn.timings.translate)}, generar voz{" "}
                   {formatSeconds(turn.timings.synthesize)}) ·{" "}
-                  <a href={turn.audioUrl} download={`voxera_${turn.id + 1}.wav`}>
+                  <a href={turn.audioUrl} download={`traduccion_${turn.id + 1}.wav`}>
                     Descargar
                   </a>
                 </p>
