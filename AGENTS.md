@@ -29,7 +29,7 @@ Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el m
 | `services/stt/scripts/compare_models.py` | Compara modelos de Whisper por errores y velocidad |
 | `services/stt/tests/` | Tests de la API con un motor falso, sin GPU |
 | `services/translate/app/` | API de traducción es→en con un LLM local y OPUS-MT de respaldo |
-| `services/translate/scripts/evaluate.py` | Traduce 22 frases fijas y controla los términos técnicos |
+| `services/translate/scripts/evaluate.py` | Traduce 29 frases fijas y controla los términos técnicos |
 | `services/translate/tests/` | Tests de la API con un motor falso, sin modelo |
 | `services/pipeline/app/` | Coordina los tres servicios: audio en español → audio en inglés |
 | `services/pipeline/scripts/translate_file.py` | Traduce una grabación y muestra el tiempo de cada etapa |
@@ -90,7 +90,7 @@ En otra prueba con ocho frases y glosario quedaron parejos (4 y 5 errores), así
 
 ### Fase 3: traducción
 - [x] Traducción local es→en con `Helsinki-NLP/opus-mt-es-en`, en CPU
-- [x] Conjunto fijo de 22 frases de prueba
+- [x] Conjunto fijo de 29 frases de prueba
 - [x] Comparar con LLM cuantizados y elegir
 
 Evaluación del 2026-12-26:
@@ -101,7 +101,9 @@ Evaluación del 2026-12-26:
 | Qwen3.5-4B Q4_K_M | 68 de 69 | 0,29 s |
 | **Qwen3-4B-Instruct-2507 Q4_K_M** | **69 de 69** | **0,18 s** |
 
-El elegido corre en llama.cpp (servicio `llm`) y usa unos 3 GB de VRAM. También corrige errores de transcripción, como "node.hs" por "Node.js". Si no responde o su respuesta no sirve, se usa OPUS-MT; el campo `engine` de la respuesta indica cuál tradujo. Un LLM puede reformular lo que se dijo: el control de términos no reemplaza leer las traducciones.
+El elegido corre en llama.cpp (servicio `llm`) y usa unos 3 GB de VRAM. También corrige errores de transcripción, como "node.hs" por "Node.js". Si no responde o su respuesta no sirve, se usa OPUS-MT; el campo `engine` de la respuesta indica cuál tradujo. El texto se envía marcado como `<speech>`: sin eso, el LLM contestaba algunos saludos ("Gracias" → "You're welcome"). Agregar ejemplos al pedido empeoró los resultados. El conjunto tiene ahora 29 frases y conserva 77 de 77 términos.
+
+Un LLM puede reformular lo que se dijo: el control de términos no reemplaza leer las traducciones.
 
 **Criterio de salida:** las traducciones conservan el sentido y los términos técnicos en un conjunto fijo de frases de prueba.
 
@@ -168,6 +170,7 @@ Sobre Chatterbox:
 - Se instala desde un commit fijo de GitHub. La versión 0.1.7 de PyPI no admite V3.
 - El condicionamiento usa sobre todo los primeros 10 segundos de la muestra, así que el comienzo tiene que estar limpio.
 - Un pedido admite 300 caracteres porque el modelo se detiene a los 1000 tokens de voz, unos 40 segundos.
+- Con textos muy cortos a veces repite ("Hello. Hello.") o agrega palabras. Se evita de dos maneras: el pipeline usa `cfg_weight` 0,5 en esos textos, y `engine.py` vuelve a generar los audios que duran demasiado. En la prueba final no hubo repeticiones en 29 frases; antes eran 4 de 10.
 - `generate` guarda la voz activa en el modelo. No quites el lock de `engine.py`.
 
 ## Frontend
