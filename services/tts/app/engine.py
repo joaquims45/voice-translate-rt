@@ -1,0 +1,101 @@
+import logging
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from .config import Settings
+
+logger = logging.getLogger("uvicorn.error")
+
+
+class InvalidVoiceError(Exception):
+    """The reference audio exists but cannot be used."""
+
+
+@dataclass
+class Synthesis:
+    samples: np.ndarray
+    sample_rate: int
+    generation_seconds: float
+
+    @property
+    def audio_seconds(self) -> float:
+        return len(self.samples) / self.sample_rate
+
+
+class ChatterboxEngine:
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self.status = "loading"
+        self._model = None
+        self._default_conds = None
+        # The model stores the active voice as instance state, so only one
+        # synthesis may run at a time.
+        self._lock = threading.Lock()
+
+    @property
+    def ready(self) -> bool:
+        return self.status == "ready"
+
+    def load(self) -> None:
+        try:
+            # Imported here so the API can be tested without loading torch.
+            import torch
+            from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+
+            if self.settings.device == "cuda" and not torch.cuda.is_available():
+                raise RuntimeError("TTS_DEVICE=cuda but no CUDA GPU is available")
+
+            started = time.perf_counter()
+            self._model = ChatterboxMultilingualTTS.from_pretrained(
+                device=self.settings.device, t3_model=self.settings.model
+            )
+            self._default_conds = self._model.conds
+            self.status = "ready"
+            logger.info("Model loaded in %.1fs", time.perf_counter() - started)
+        except Exception:
+            self.status = "error"
+            logger.exception("Could not load the model")
+
+    def vram_peak_mb(self) -> int | None:
+        if not self.ready or self.settings.device != "cuda":
+            return None
+        import torch
+
+        return round(torch.cuda.max_memory_reserved() / 1024**2)
+
+    def synthesize(
+        self,
+        text: str,
+        language: str,
+        voice_path: Path | None,
+        exaggeration: float,
+        cfg_weight: float,
+    ) -> Synthesis:
+        with self._lock:
+            started = time.perf_counter()
+            if voice_path is None:
+                self._model.conds = self._default_conds
+            else:
+                try:
+                    self._model.prepare_conditionals(
+                        str(voice_path), exaggeration=exaggeration
+                    )
+                except Exception as exc:
+                    logger.exception("Could not process the reference audio")
+                    raise InvalidVoiceError(voice_path.name) from exc
+
+            audio = self._model.generate(
+                text,
+                language_id=language,
+                exaggeration=exaggeration,
+                cfg_weight=cfg_weight,
+            )
+            return Synthesis(
+                samples=audio.squeeze(0).cpu().numpy(),
+                sample_rate=self._model.sr,
+                generation_seconds=time.perf_counter() - started,
+            )
