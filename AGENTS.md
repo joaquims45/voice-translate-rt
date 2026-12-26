@@ -14,7 +14,7 @@ Equipo de referencia: RTX 3060 de 12 GB, 32 GB de RAM, i7-12700KF, Windows 11 co
 
 ## Estado
 
-El pipeline por turnos (fase 4) funciona de punta a punta. Queda pendiente de las fases 1 a 3: evaluar la clonación y el reconocimiento de voz con grabaciones reales, y mejorar los términos técnicos en la traducción.
+El pipeline por turnos (fase 4) funciona de punta a punta. Queda pendiente de las fases 1 a 3: evaluar la clonación y el reconocimiento de voz con grabaciones reales.
 
 Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el modelo: entre 4,3 y 5,5 s para generar frases de 6,6 a 8,8 s (RTF de 0,63 a 0,67) y 3,5 GB de VRAM reservada como máximo. El audio se entrega completo, sin streaming.
 
@@ -28,12 +28,13 @@ Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el m
 | `services/stt/app/` | API de reconocimiento de voz con Faster-Whisper, con la misma división |
 | `services/stt/scripts/compare_models.py` | Compara modelos de Whisper por errores y velocidad |
 | `services/stt/tests/` | Tests de la API con un motor falso, sin GPU |
-| `services/translate/app/` | API de traducción es→en con OPUS-MT, en CPU |
-| `services/translate/scripts/evaluate.py` | Traduce diez frases fijas y controla los términos técnicos |
+| `services/translate/app/` | API de traducción es→en con un LLM local y OPUS-MT de respaldo |
+| `services/translate/scripts/evaluate.py` | Traduce 22 frases fijas y controla los términos técnicos |
 | `services/translate/tests/` | Tests de la API con un motor falso, sin modelo |
 | `services/pipeline/app/` | Coordina los tres servicios: audio en español → audio en inglés |
 | `services/pipeline/scripts/translate_file.py` | Traduce una grabación y muestra el tiempo de cada etapa |
 | `services/pipeline/tests/` | Tests con servicios simulados |
+| `config/glossary.txt` | Términos técnicos que Whisper debe reconocer |
 | `voices/` | Muestras de voz (ignoradas por git) |
 | `outputs/` | Audios generados (ignorados por git) |
 
@@ -70,31 +71,34 @@ No uses `docker compose down -v` salvo que quieras volver a descargar los modelo
 ### Fase 2: reconocimiento de voz
 - [x] Servicio con Faster-Whisper en Docker con GPU
 - [x] Comparar `small` y `large-v3-turbo` con audio sintético
+- [x] Glosario de términos técnicos editable
 - [ ] Repetir la comparación con grabaciones reales y elegir el modelo
 
-Medición del 2026-12-26 con cuatro frases sintéticas (18,1 s de audio, 56 palabras):
+Medición del 2026-12-26 con once frases sintéticas, casi todas técnicas (144 palabras):
 
-| Modelo | Palabras con error | Tiempo total |
+| Modelo | Errores sin glosario | Errores con glosario |
 | --- | --- | --- |
-| `small` | 1 | 1,78 s |
-| `large-v3-turbo` | 2 | 1,29 s |
+| `small` | 17 | 8 |
+| `large-v3-turbo` | 3 | 2 |
 
-La diferencia es de una palabra, así que no decide nada. `large-v3-turbo` queda por defecto de forma provisoria. Con los dos servicios cargados, la GPU usaba 5,8 GB en total, incluido el escritorio de Windows.
+En otra prueba con ocho frases y glosario quedaron parejos (4 y 5 errores), así que la elección de `large-v3-turbo` sigue siendo provisoria.
 
 **Criterio de salida:** transcribe correctamente frases reales, incluidos los términos técnicos en inglés, y convive con el TTS en la GPU.
 
 ### Fase 3: traducción
 - [x] Traducción local es→en con `Helsinki-NLP/opus-mt-es-en`, en CPU
-- [x] Conjunto fijo de diez frases de prueba
-- [ ] Comparar con un LLM cuantizado: OPUS-MT falla en algunos términos técnicos
+- [x] Conjunto fijo de 22 frases de prueba
+- [x] Comparar con LLM cuantizados y elegir
 
-Evaluación del 2026-12-26: conserva 30 de 33 términos, con 0,11 s por frase en CPU. El criterio de salida **no se cumple** por estos errores:
+Evaluación del 2026-12-26:
 
-| Español | OPUS-MT | Esperado |
+| Motor | Términos conservados | Tiempo por frase |
 | --- | --- | --- |
-| memory leak | memory lead | memory leak |
-| lo mergeamos | waltz it in | merge it |
-| el token está vencido | the token is defeated | the token is expired |
+| OPUS-MT (CPU) | 65 de 69 | 0,11 s |
+| Qwen3.5-4B Q4_K_M | 68 de 69 | 0,29 s |
+| **Qwen3-4B-Instruct-2507 Q4_K_M** | **69 de 69** | **0,18 s** |
+
+El elegido corre en llama.cpp (servicio `llm`) y usa unos 3 GB de VRAM. También corrige errores de transcripción, como "node.hs" por "Node.js". Si no responde o su respuesta no sirve, se usa OPUS-MT; el campo `engine` de la respuesta indica cuál tradujo. Un LLM puede reformular lo que se dijo: el control de términos no reemplaza leer las traducciones.
 
 **Criterio de salida:** las traducciones conservan el sentido y los términos técnicos en un conjunto fijo de frases de prueba.
 
@@ -107,13 +111,11 @@ Medición del 2026-12-26 con audio sintético y la voz incluida en el modelo:
 
 | Audio de entrada | Transcribir | Traducir | Generar voz | Total |
 | --- | --- | --- | --- | --- |
-| 4,1 s | 0,55 s | 0,18 s | 3,25 s | 3,97 s |
-| 5,3 s | 0,34 s | 0,17 s | 3,17 s | 3,67 s |
-| 30,9 s | 0,87 s | 0,28 s | 17,62 s | 18,77 s |
+| 4,2 s | 1,20 s | 0,22 s | 3,21 s | 4,62 s |
+| 5,3 s | 0,35 s | 0,22 s | 3,31 s | 3,88 s |
+| 30,9 s | 0,63 s | 1,18 s | 15,77 s | 17,58 s |
 
-La generación de voz ocupa entre el 80 % y el 95 % del tiempo: es la etapa que hay que optimizar en la fase 6. Con los cuatro servicios cargados, la GPU usaba 6,2 GB, incluido el escritorio de Windows.
-
-Los errores se arrastran entre etapas: Whisper transcribió "mergeamos" como "mergíamos" y la traducción terminó en "drop it", que cambia el sentido.
+La generación de voz ocupa entre el 70 % y el 90 % del tiempo: es la etapa que hay que optimizar en la fase 6. Con todo cargado, la GPU usaba 9,4 GB, incluido el escritorio de Windows.
 
 **Criterio de salida:** un audio en español produce un audio en inglés con una sola llamada, y se conoce qué etapa limita la velocidad.
 
@@ -140,7 +142,8 @@ El proyecto puede llegar a ser un producto comercial: verificá la licencia de l
 | Coqui XTTS-v2 | TTS | CPML, no comercial | Descartado |
 | F5-TTS | TTS | Pesos CC-BY-NC | Descartado |
 | Faster-Whisper (`small`, `large-v3-turbo`) | STT | MIT | En uso |
-| opus-mt-es-en | Traducción | Apache-2.0 | En uso; comparar con un LLM |
+| Qwen3-4B-Instruct-2507 | Traducción | Apache-2.0 | En uso |
+| opus-mt-es-en | Traducción | Apache-2.0 | En uso como respaldo |
 
 Sobre Whisper:
 - Inventa frases como "Gracias por ver el video" cuando una ventana de 30 segundos tiene casi solo silencio. Con la configuración por defecto pasó en 2 de 18 audios de prueba; con la de `engine.py`, en ninguno. No la cambies sin repetir esa prueba con audios de alrededor de 30 segundos.

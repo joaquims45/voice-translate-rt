@@ -2,20 +2,20 @@
 
 Traducción de voz del español al inglés conservando la voz de quien habla, con modelos locales.
 
-Recibe una grabación en español y devuelve el audio en inglés, por turnos y todavía sin interfaz gráfica. Son cuatro servicios:
+Recibe una grabación en español y devuelve el audio en inglés, por turnos y todavía sin interfaz gráfica. Son cuatro APIs:
 
 - **Pipeline** (puerto 8003): coordina a los otros tres. Es el que se usa normalmente.
 - **TTS** (puerto 8000): genera voz en inglés o español a partir de un texto y una muestra de voz, con [Chatterbox Multilingual V3](https://github.com/resemble-ai/chatterbox).
 - **STT** (puerto 8001): transcribe audio en español o inglés, con [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper).
-- **Traducción** (puerto 8002): traduce texto del español al inglés en CPU, con [OPUS-MT](https://huggingface.co/Helsinki-NLP/opus-mt-es-en).
+- **Traducción** (puerto 8002): traduce texto del español al inglés con el LLM local [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), que corre en un contenedor aparte (`llm`). Si falla, usa [OPUS-MT](https://huggingface.co/Helsinki-NLP/opus-mt-es-en) en CPU.
 
 El plan completo está en [AGENTS.md](AGENTS.md).
 
 ## Requisitos
 
 - Docker Desktop con WSL 2
-- GPU NVIDIA con el driver actualizado
-- Unos 25 GB libres para las imágenes y los modelos, más el espacio que use la caché de construcción de Docker
+- GPU NVIDIA con 12 GB de memoria y el driver actualizado. Con menos, dejá `LLM_URL` vacío en `.env` y ejecutá `docker compose stop llm`
+- Unos 35 GB libres para las imágenes y los modelos, más el espacio que use la caché de construcción de Docker
 
 ## Inicio
 
@@ -24,7 +24,7 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-El primer inicio descarga unos 5 GB de modelos, que quedan guardados en un volumen de Docker. Todo está listo cuando `http://localhost:8003/health` responde `"status": "ready"`; ahí también se ve el estado de cada servicio.
+El primer inicio descarga unos 7,5 GB de modelos, que quedan guardados en volúmenes de Docker. Todo está listo cuando `http://localhost:8003/health` responde `"status": "ready"`; ahí también se ve el estado de cada servicio.
 
 Para cambiar los puertos o los modelos, copiá `.env.example` como `.env` y editalo.
 
@@ -81,6 +81,8 @@ curl.exe -F "file=@voices/mi_voz.wav" http://localhost:8001/v1/transcribe
 
 Devuelve el texto completo, los segmentos con sus tiempos y la duración del proceso.
 
+Los términos técnicos que Whisper debe reconocer están en `config/glossary.txt`, uno por línea. Agregá los que uses seguido; los cambios se aplican en la siguiente transcripción.
+
 Para comparar modelos con tus grabaciones, creá `outputs/mis_muestras/` con cada audio y un `.txt` del mismo nombre que tenga las palabras exactas:
 
 ```powershell
@@ -98,7 +100,7 @@ $body = @{ text = "Hola, mañana revisamos el pull request." } | ConvertTo-Json
 Invoke-RestMethod http://localhost:8002/v1/translate -Method Post -ContentType "application/json; charset=utf-8" -Body $body
 ```
 
-Es rápida, pero a veces falla con términos técnicos. Para ver ejemplos:
+El campo `engine` indica quién tradujo: `llm` u `opus` (el respaldo, menos preciso con términos técnicos). Para evaluar la calidad:
 
 ```powershell
 docker compose exec translate python scripts/evaluate.py
