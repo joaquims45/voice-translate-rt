@@ -30,7 +30,9 @@ El primer inicio descarga unos 7,5 GB de modelos, que quedan guardados en volúm
 
 1. Elegí **Agregar mi voz**, grabá entre 15 y 30 segundos en español y guardala.
 2. Tocá el micrófono, hablá hasta un minuto y volvé a tocarlo.
-3. El audio en inglés se reproduce solo cuando está listo.
+3. El audio en inglés se reproduce solo, oración por oración, a medida que se genera.
+
+Con el **modo conversación** no hace falta tocar el botón en cada frase: la aplicación traduce cada vez que hacés una pausa. Marcá **Uso auriculares** solo si los tenés puestos; así podés seguir hablando mientras suena la traducción. Sin auriculares, el micrófono se ignora en ese momento para no traducir su propio audio.
 
 Las voces se guardan en `voices/` y se pueden borrar desde la misma página. Las traducciones no se guardan: descargá las que quieras conservar antes de cerrar la página.
 
@@ -48,7 +50,7 @@ docker compose exec pipeline python scripts/translate_file.py /data/voices/mi_vo
 
 `--voice` indica qué muestra de `voices/` se usa para clonar; puede ser la misma grabación. El resultado queda en `outputs/mi_voz_en.wav`.
 
-La API está en `http://localhost:8003/docs`: `POST /v1/speech-translate` recibe `file` y, opcionalmente, `voice` y `cfg_weight`. Devuelve un JSON con los dos textos, los tiempos de cada etapa y el audio WAV en base64.
+La API está en `http://localhost:8003/docs`: `POST /v1/speech-translate` recibe `file` y, opcionalmente, `voice` y `cfg_weight`. Devuelve un JSON con los dos textos, los tiempos de cada etapa y el audio WAV en base64. `POST /v1/speech-translate/stream` recibe lo mismo y responde de a poco, con un JSON por línea: transcripción, traducción y un audio por oración.
 
 ## Clonar tu voz
 

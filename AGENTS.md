@@ -14,7 +14,7 @@ Equipo de referencia: RTX 3060 de 12 GB, 32 GB de RAM, i7-12700KF, Windows 11 co
 
 ## Estado
 
-La aplicación web (fase 5) permite grabar, clonar una voz y traducir por turnos. La clonación se validó con una voz real. Queda pendiente evaluar con grabaciones reales la pronunciación del inglés y el reconocimiento de voz.
+La aplicación web permite grabar, clonar una voz y traducir por turnos o en modo conversación (fase 6). La clonación se validó con una voz real. Queda pendiente evaluar con grabaciones reales la pronunciación del inglés y el reconocimiento de voz.
 
 Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el modelo: entre 4,3 y 5,5 s para generar frases de 6,6 a 8,8 s (RTF de 0,63 a 0,67) y 3,5 GB de VRAM reservada como máximo. El audio se entrega completo, sin streaming.
 
@@ -129,8 +129,21 @@ La generación de voz ocupa entre el 70 % y el 90 % del tiempo: es la etapa que 
 **Criterio de salida:** se completa una traducción desde el navegador sin usar la terminal. Cumplido el 2026-12-26 en Chrome, con un micrófono simulado.
 
 ### Fase 6: tiempo real
-- [ ] Detección de voz (VAD), WebSocket y generación por oraciones
-- [ ] Definir la latencia objetivo con las mediciones de la fase 4
+- [x] Generación y reproducción por oraciones (`POST /v1/speech-translate/stream`, un evento JSON por línea)
+- [x] Modo conversación: el navegador detecta las pausas y envía cada frase
+- [ ] Definir la latencia objetivo después de usarlo en conversaciones reales
+- [ ] Bajar la latencia de la primera oración: hoy depende de generar la oración completa
+
+Medición del 2026-12-26 con la voz incluida en el modelo, desde que se envía el audio hasta que la primera oración está lista:
+
+| Audio de entrada | Antes (audio completo) | Ahora (primera oración) |
+| --- | --- | --- |
+| 5,3 s | 3,9 s | 4,4 s |
+| 30,9 s | 17,6 s | 4,6 s |
+
+Con una voz clonada, la primera oración estuvo lista entre 4,0 y 4,9 s, y hasta 6,8 s en el primer uso después de reiniciar. Genera a unos 0,75 s por segundo de audio, así que las oraciones siguientes llegan a tiempo.
+
+La mejora aparece cuando hay más de una oración; con una sola no hay diferencia real. En modo conversación se suman 0,7 s de silencio, que es lo que define el fin de una frase. Se usa HTTP con respuesta progresiva en lugar de WebSocket porque alcanza: el audio sube por frases enteras.
 
 **Criterio de salida:** se puede mantener una conversación con la latencia objetivo.
 
@@ -162,6 +175,8 @@ Sobre Chatterbox:
 - Para desarrollar con recarga automática: `docker compose up -d` y, en `frontend/`, `npm install` y `npm run dev`. Vite redirige `/api` a los servicios.
 - Si cambiás una ruta, actualizala en `nginx.conf` y en `vite.config.ts`.
 - Los servicios responden errores en inglés; `src/api.ts` los traduce a mensajes en español.
+- `src/segmenter.ts` separa las frases comparando el volumen con el ruido de fondo. Los umbrales están en `SEGMENTER_DEFAULTS` y se ajustaron con audio sintético.
+- Sin auriculares, el micrófono se ignora mientras suena la traducción; si no, la aplicación se traduciría a sí misma.
 - El micrófono solo funciona en `localhost` o con HTTPS.
 
 ## Reglas
