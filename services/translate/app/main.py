@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, StringConstraints
 
 from .config import Settings
-from .engine import OpusEngine, Translation
+from .engine import Translation, create_engine
 
 
 class TranslateRequest(BaseModel):
@@ -15,12 +15,12 @@ class TranslateRequest(BaseModel):
 
 
 def create_app(engine_factory=None) -> FastAPI:
-    engine_factory = engine_factory or (lambda: OpusEngine(Settings()))
+    engine_factory = engine_factory or (lambda: create_engine(Settings()))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        # The model is part of the image and loads in moments, so the service
-        # simply starts answering once it is ready.
+        # OPUS-MT is part of the image and loads in moments, so the service can
+        # answer from the start, even while the LLM is still loading.
         app.state.engine = engine_factory()
         yield
 
@@ -28,7 +28,10 @@ def create_app(engine_factory=None) -> FastAPI:
 
     @app.get("/health")
     def health():
-        return {"status": "ready"}
+        return {
+            "status": "ready",
+            "preferred_engine_available": app.state.engine.available(),
+        }
 
     @app.post("/v1/translate")
     def translate(request: TranslateRequest) -> Translation:

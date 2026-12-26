@@ -9,9 +9,12 @@ class FakeEngine:
     def __init__(self):
         self.calls = []
 
+    def available(self):
+        return True
+
     def translate(self, text):
         self.calls.append(text)
-        return Translation("Hello.", 0.01)
+        return Translation("Hello.", "opus", 0.01)
 
 
 @pytest.fixture
@@ -26,13 +29,20 @@ def client(engine):
 
 
 def test_health(client):
-    assert client.get("/health").json() == {"status": "ready"}
+    assert client.get("/health").json() == {
+        "status": "ready",
+        "preferred_engine_available": True,
+    }
 
 
 def test_translate(client, engine):
     response = client.post("/v1/translate", json={"text": " Hola. "})
     assert response.status_code == 200
-    assert response.json() == {"text": "Hello.", "processing_seconds": 0.01}
+    assert response.json() == {
+        "text": "Hello.",
+        "engine": "opus",
+        "processing_seconds": 0.01,
+    }
     assert engine.calls == ["Hola."]
 
 
