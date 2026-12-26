@@ -47,6 +47,7 @@ services:
       STT_MODEL: ${STT_MODEL:-large-v3-turbo}
       STT_COMPUTE_TYPE: ${STT_COMPUTE_TYPE:-int8_float16}
     volumes:
+      - ./config:/config:ro
       - hf-cache:/cache/huggingface
       - ./outputs:/data/outputs
     deploy:
@@ -78,6 +79,7 @@ services:
       - "127.0.0.1:${TRANSLATE_PORT:-8002}:8000"
     environment:
       TRANSLATE_THREADS: ${TRANSLATE_THREADS:-4}
+      LLM_URL: ${LLM_URL-http://llm:8080}
     healthcheck:
       test:
         - CMD
@@ -88,6 +90,45 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    restart: unless-stopped
+
+  llm:
+    # llama.cpp server, pinned by digest. Only reachable from other services.
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda@sha256:06dc57316cfadf981ea168cc95758600125ec78b33ee6fe7617889b843daf809
+    command:
+      - --hf-repo
+      - ${LLM_REPO:-unsloth/Qwen3-4B-Instruct-2507-GGUF}
+      - --hf-file
+      - ${LLM_FILE:-Qwen3-4B-Instruct-2507-Q4_K_M.gguf}
+      - --n-gpu-layers
+      - "99"
+      - --ctx-size
+      - "4096"
+      - --parallel
+      - "1"
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+    environment:
+      HF_HOME: /models
+      LLAMA_CACHE: /models
+    volumes:
+      - llm-cache:/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: [CMD, curl, -f, "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # The first start downloads about 2.5 GB of model weights.
+      start_period: 20m
     restart: unless-stopped
 
   pipeline:
@@ -144,3 +185,4 @@ services:
 
 volumes:
   hf-cache:
+  llm-cache:
