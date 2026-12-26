@@ -2,13 +2,14 @@
 
 Traducción de voz del español al inglés conservando la voz de quien habla, con modelos locales.
 
-Por ahora incluye tres servicios independientes:
+Recibe una grabación en español y devuelve el audio en inglés, por turnos y todavía sin interfaz gráfica. Son cuatro servicios:
 
+- **Pipeline** (puerto 8003): coordina a los otros tres. Es el que se usa normalmente.
 - **TTS** (puerto 8000): genera voz en inglés o español a partir de un texto y una muestra de voz, con [Chatterbox Multilingual V3](https://github.com/resemble-ai/chatterbox).
 - **STT** (puerto 8001): transcribe audio en español o inglés, con [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper).
 - **Traducción** (puerto 8002): traduce texto del español al inglés en CPU, con [OPUS-MT](https://huggingface.co/Helsinki-NLP/opus-mt-es-en).
 
-Todavía falta el pipeline que los conecta. El plan completo está en [AGENTS.md](AGENTS.md).
+El plan completo está en [AGENTS.md](AGENTS.md).
 
 ## Requisitos
 
@@ -23,9 +24,21 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-El primer inicio descarga unos 5 GB de modelos, que quedan guardados en un volumen de Docker. Cada servicio está listo cuando su `/health` responde `"status": "ready"`: `http://localhost:8000/health`, `http://localhost:8001/health` y `http://localhost:8002/health`.
+El primer inicio descarga unos 5 GB de modelos, que quedan guardados en un volumen de Docker. Todo está listo cuando `http://localhost:8003/health` responde `"status": "ready"`; ahí también se ve el estado de cada servicio.
 
 Para cambiar los puertos o los modelos, copiá `.env.example` como `.env` y editalo.
+
+## Traducir una grabación
+
+Guardá el audio en español en `voices/` (por ejemplo, `voices/mi_voz.wav`) y ejecutá:
+
+```powershell
+docker compose exec pipeline python scripts/translate_file.py /data/voices/mi_voz.wav --voice mi_voz
+```
+
+`--voice` indica qué muestra de `voices/` se usa para clonar; puede ser la misma grabación. El resultado queda en `outputs/mi_voz_en.wav`.
+
+La API está en `http://localhost:8003/docs`: `POST /v1/speech-translate` recibe `file` y, opcionalmente, `voice` y `cfg_weight`. Devuelve un JSON con los dos textos, los tiempos de cada etapa y el audio WAV en base64.
 
 ## Clonar tu voz
 
@@ -101,4 +114,5 @@ No necesitan GPU ni descargan modelos:
 docker compose run --rm --build tts-test
 docker compose run --rm --build stt-test
 docker compose run --rm --build translate-test
+docker compose run --rm --build pipeline-test
 ```
