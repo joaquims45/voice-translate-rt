@@ -1,18 +1,27 @@
 import io
 import threading
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Annotated, Literal
 
 import soundfile as sf
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
+from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
 from .config import Settings
 from .engine import ChatterboxEngine, InvalidVoiceError
+from .voices import (
+    VOICE_NAME_PATTERN,
+    InvalidSampleError,
+    VoiceExistsError,
+    delete_voice,
+    find_voice,
+    list_voices,
+    save_voice,
+)
 
-VOICE_EXTENSIONS = (".wav", ".flac", ".mp3", ".m4a")
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 
 class SynthesizeRequest(BaseModel):
@@ -21,19 +30,11 @@ class SynthesizeRequest(BaseModel):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
     ]
     # File name in the voices directory, without extension. Omit it to use the
-    # voice bundled with the model. The pattern also prevents path traversal.
-    voice: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")] | None = None
+    # voice bundled with the model.
+    voice: Annotated[str, Field(pattern=VOICE_NAME_PATTERN)] | None = None
     language: Literal["en", "es"] = "en"
     exaggeration: Annotated[float, Field(ge=0.0, le=2.0)] = 0.5
     cfg_weight: Annotated[float, Field(ge=0.0, le=1.0)] = 0.5
-
-
-def find_voice(voices_dir: Path, name: str) -> Path | None:
-    for extension in VOICE_EXTENSIONS:
-        path = voices_dir / f"{name}{extension}"
-        if path.is_file():
-            return path
-    return None
 
 
 def create_app(engine=None, settings: Settings | None = None) -> FastAPI:
@@ -101,6 +102,35 @@ def create_app(engine=None, settings: Settings | None = None) -> FastAPI:
                 "X-Audio-Seconds": f"{result.audio_seconds:.3f}",
             },
         )
+
+    @app.get("/v1/voices")
+    def get_voices():
+        return {"voices": list_voices(settings.voices_dir)}
+
+    @app.post("/v1/voices", status_code=201)
+    def post_voice(
+        name: Annotated[str, Form(pattern=VOICE_NAME_PATTERN)],
+        consent: Annotated[
+            bool, Form(description="The speaker agreed to have their voice cloned")
+        ],
+        file: Annotated[UploadFile, File()],
+    ):
+        if not consent:
+            raise HTTPException(422, "The consent of the speaker is required")
+        if file.size > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "Audio file is larger than 25 MB")
+        try:
+            save_voice(settings.voices_dir, name, file.file)
+        except VoiceExistsError:
+            raise HTTPException(409, f"Voice '{name}' already exists") from None
+        except InvalidSampleError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return {"name": name}
+
+    @app.delete("/v1/voices/{name}", status_code=204)
+    def remove_voice(name: Annotated[str, PathParam(pattern=VOICE_NAME_PATTERN)]):
+        if not delete_voice(settings.voices_dir, name):
+            raise HTTPException(404, f"Voice '{name}' not found")
 
     return app
 
