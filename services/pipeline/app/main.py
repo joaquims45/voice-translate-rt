@@ -13,7 +13,11 @@ from pydantic import BaseModel
 
 from .audio import join_wavs
 from .config import Settings
-from .text import split_text
+from .text import MIN_CHUNK_CHARS, split_text
+
+# With less guidance than this, the voice model often repeats very short texts
+# ("Hello. Hello."). Accent matters little in them.
+SHORT_TEXT_CFG_WEIGHT = 0.5
 
 SpeechFile = Annotated[UploadFile, File(description="Spanish speech, up to 25 MB")]
 Voice = Annotated[str | None, Form()]
@@ -124,6 +128,7 @@ def create_app(
     ) -> AsyncIterator[bytes]:
         """Yield one WAV file per sentence, as soon as each one is ready."""
         for chunk in split_text(text):
+            short = len(chunk) < MIN_CHUNK_CHARS
             response = await call(
                 app.state.client,
                 "tts",
@@ -132,7 +137,9 @@ def create_app(
                     "text": chunk,
                     "voice": voice or None,
                     "language": "en",
-                    "cfg_weight": cfg_weight,
+                    "cfg_weight": max(cfg_weight, SHORT_TEXT_CFG_WEIGHT)
+                    if short
+                    else cfg_weight,
                 },
             )
             yield response.content

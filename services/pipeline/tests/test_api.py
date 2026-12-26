@@ -76,7 +76,7 @@ def test_speech_translate(client, services):
     assert body["audio_seconds"] == 1.0
     assert base64.b64decode(body["audio_base64"])[:4] == b"RIFF"
     assert services.synthesized == [
-        {"text": "Hello.", "voice": "mi_voz", "language": "en", "cfg_weight": 0.0}
+        {"text": "Hello.", "voice": "mi_voz", "language": "en", "cfg_weight": 0.5}
     ]
 
 
@@ -131,6 +131,8 @@ def test_stream_sends_one_audio_per_sentence(client, services):
     assert events[1]["text"] == text
     assert base64.b64decode(events[2]["audio_base64"])[:4] == b"RIFF"
     assert [s["voice"] for s in services.synthesized] == ["mi_voz", "mi_voz"]
+    # Only very short texts get a higher value.
+    assert [s["cfg_weight"] for s in services.synthesized] == [0.0, 0.0]
 
 
 def test_stream_transcription_failure_has_http_status(client, services):
