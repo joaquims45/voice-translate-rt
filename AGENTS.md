@@ -14,7 +14,7 @@ Equipo de referencia: RTX 3060 de 12 GB, 32 GB de RAM, i7-12700KF, Windows 11 co
 
 ## Estado
 
-Fases 1 y 2 en curso: los servicios de clonación y de reconocimiento de voz funcionan. Falta evaluar ambos con grabaciones reales.
+Fases 1 a 3 en curso: los servicios de clonación, reconocimiento de voz y traducción funcionan por separado. Falta evaluar los dos primeros con grabaciones reales y mejorar los términos técnicos en la traducción.
 
 Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el modelo: entre 4,3 y 5,5 s para generar frases de 6,6 a 8,8 s (RTF de 0,63 a 0,67) y 3,5 GB de VRAM reservada como máximo. El audio se entrega completo, sin streaming.
 
@@ -28,6 +28,9 @@ Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el m
 | `services/stt/app/` | API de reconocimiento de voz con Faster-Whisper, con la misma división |
 | `services/stt/scripts/compare_models.py` | Compara modelos de Whisper por errores y velocidad |
 | `services/stt/tests/` | Tests de la API con un motor falso, sin GPU |
+| `services/translate/app/` | API de traducción es→en con OPUS-MT, en CPU |
+| `services/translate/scripts/evaluate.py` | Traduce diez frases fijas y controla los términos técnicos |
+| `services/translate/tests/` | Tests de la API con un motor falso, sin modelo |
 | `voices/` | Muestras de voz (ignoradas por git) |
 | `outputs/` | Audios generados (ignorados por git) |
 
@@ -40,8 +43,10 @@ docker compose up -d --build                                     # iniciar
 docker compose logs -f tts                                       # ver la carga del modelo
 docker compose run --rm --build tts-test                         # tests de TTS
 docker compose run --rm --build stt-test                         # tests de STT
+docker compose run --rm --build translate-test                   # tests de traducción
 docker compose exec tts python scripts/benchmark.py --voice mi_voz
 docker compose exec stt python scripts/compare_models.py
+docker compose exec translate python scripts/evaluate.py
 docker compose down                                              # detener
 ```
 
@@ -74,8 +79,17 @@ La diferencia es de una palabra, así que no decide nada. `large-v3-turbo` queda
 **Criterio de salida:** transcribe correctamente frases reales, incluidos los términos técnicos en inglés, y convive con el TTS en la GPU.
 
 ### Fase 3: traducción
-- [ ] Traducción local es→en; candidato inicial `Helsinki-NLP/opus-mt-es-en`
-- [ ] Comparar con un LLM cuantizado si la calidad no alcanza
+- [x] Traducción local es→en con `Helsinki-NLP/opus-mt-es-en`, en CPU
+- [x] Conjunto fijo de diez frases de prueba
+- [ ] Comparar con un LLM cuantizado: OPUS-MT falla en algunos términos técnicos
+
+Evaluación del 2026-12-26: conserva 30 de 33 términos, con 0,11 s por frase en CPU. El criterio de salida **no se cumple** por estos errores:
+
+| Español | OPUS-MT | Esperado |
+| --- | --- | --- |
+| memory leak | memory lead | memory leak |
+| lo mergeamos | waltz it in | merge it |
+| el token está vencido | the token is defeated | the token is expired |
 
 **Criterio de salida:** las traducciones conservan el sentido y los términos técnicos en un conjunto fijo de frases de prueba.
 
@@ -109,7 +123,7 @@ El proyecto puede llegar a ser un producto comercial: verificá la licencia de l
 | Coqui XTTS-v2 | TTS | CPML, no comercial | Descartado |
 | F5-TTS | TTS | Pesos CC-BY-NC | Descartado |
 | Faster-Whisper (`small`, `large-v3-turbo`) | STT | MIT | En uso |
-| opus-mt-es-en | Traducción | Apache-2.0 | Fase 3 |
+| opus-mt-es-en | Traducción | Apache-2.0 | En uso; comparar con un LLM |
 
 Sobre Chatterbox:
 - Se instala desde un commit fijo de GitHub. La versión 0.1.7 de PyPI no admite V3.

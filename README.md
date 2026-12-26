@@ -2,12 +2,13 @@
 
 Traducción de voz del español al inglés conservando la voz de quien habla, con modelos locales.
 
-Por ahora incluye dos servicios independientes:
+Por ahora incluye tres servicios independientes:
 
 - **TTS** (puerto 8000): genera voz en inglés o español a partir de un texto y una muestra de voz, con [Chatterbox Multilingual V3](https://github.com/resemble-ai/chatterbox).
 - **STT** (puerto 8001): transcribe audio en español o inglés, con [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper).
+- **Traducción** (puerto 8002): traduce texto del español al inglés en CPU, con [OPUS-MT](https://huggingface.co/Helsinki-NLP/opus-mt-es-en).
 
-Todavía falta la traducción que los conecta. El plan completo está en [AGENTS.md](AGENTS.md).
+Todavía falta el pipeline que los conecta. El plan completo está en [AGENTS.md](AGENTS.md).
 
 ## Requisitos
 
@@ -22,7 +23,7 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-El primer inicio descarga unos 5 GB de modelos, que quedan guardados en un volumen de Docker. Cada servicio está listo cuando su `/health` responde `"status": "ready"`: `http://localhost:8000/health` y `http://localhost:8001/health`.
+El primer inicio descarga unos 5 GB de modelos, que quedan guardados en un volumen de Docker. Cada servicio está listo cuando su `/health` responde `"status": "ready"`: `http://localhost:8000/health`, `http://localhost:8001/health` y `http://localhost:8002/health`.
 
 Para cambiar los puertos o los modelos, copiá `.env.example` como `.env` y editalo.
 
@@ -75,6 +76,21 @@ docker compose exec stt python scripts/compare_models.py --samples /data/outputs
 
 Sin `--samples`, usa frases sintéticas generadas por el servicio TTS.
 
+## API de traducción
+
+La documentación interactiva está en `http://localhost:8002/docs`. Recibe hasta 5000 caracteres:
+
+```powershell
+$body = @{ text = "Hola, mañana revisamos el pull request." } | ConvertTo-Json
+Invoke-RestMethod http://localhost:8002/v1/translate -Method Post -ContentType "application/json; charset=utf-8" -Body $body
+```
+
+Es rápida, pero a veces falla con términos técnicos. Para ver ejemplos:
+
+```powershell
+docker compose exec translate python scripts/evaluate.py
+```
+
 Los servicios no tienen autenticación y solo aceptan conexiones desde esta PC.
 
 ## Tests
@@ -84,4 +100,5 @@ No necesitan GPU ni descargan modelos:
 ```powershell
 docker compose run --rm --build tts-test
 docker compose run --rm --build stt-test
+docker compose run --rm --build translate-test
 ```
