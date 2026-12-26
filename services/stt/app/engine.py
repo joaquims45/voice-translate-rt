@@ -78,9 +78,15 @@ class WhisperEngine:
             raise InvalidAudioError
 
         with self._lock:
-            # The VAD filter skips silence, where Whisper tends to invent text.
+            # Whisper invents sentences ("Gracias por ver el video") when a
+            # 30-second window holds mostly silence. Removing pauses longer than
+            # 0.5 s (the default is 2 s) avoids most of those windows.
             raw_segments, _ = self._model.transcribe(
-                samples, language=language, vad_filter=True
+                samples,
+                language=language,
+                vad_filter=True,
+                vad_parameters={"min_silence_duration_ms": 500, "speech_pad_ms": 200},
+                condition_on_previous_text=False,
             )
             segments = [
                 Segment(round(s.start, 2), round(s.end, 2), s.text.strip())
