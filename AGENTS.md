@@ -14,7 +14,7 @@ Equipo de referencia: RTX 3060 de 12 GB, 32 GB de RAM, i7-12700KF, Windows 11 co
 
 ## Estado
 
-Fase 1 en curso: el servicio de clonación existe; falta evaluar el parecido con una muestra de voz real.
+Fases 1 y 2 en curso: los servicios de clonación y de reconocimiento de voz funcionan. Falta evaluar ambos con grabaciones reales.
 
 Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el modelo: entre 4,3 y 5,5 s para generar frases de 6,6 a 8,8 s (RTF de 0,63 a 0,67) y 3,5 GB de VRAM reservada como máximo. El audio se entrega completo, sin streaming.
 
@@ -25,6 +25,9 @@ Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el m
 | `services/tts/app/` | API FastAPI (`main.py`), modelo (`engine.py`) y configuración (`config.py`) |
 | `services/tts/scripts/benchmark.py` | Genera tres frases y mide la velocidad |
 | `services/tts/tests/` | Tests de la API con un motor falso, sin GPU |
+| `services/stt/app/` | API de reconocimiento de voz con Faster-Whisper, con la misma división |
+| `services/stt/scripts/compare_models.py` | Compara modelos de Whisper por errores y velocidad |
+| `services/stt/tests/` | Tests de la API con un motor falso, sin GPU |
 | `voices/` | Muestras de voz (ignoradas por git) |
 | `outputs/` | Audios generados (ignorados por git) |
 
@@ -35,8 +38,10 @@ Cada etapa del pipeline será un servicio propio en `services/`, con su `Dockerf
 ```powershell
 docker compose up -d --build                                     # iniciar
 docker compose logs -f tts                                       # ver la carga del modelo
-docker compose run --rm --build tts-test                         # tests
+docker compose run --rm --build tts-test                         # tests de TTS
+docker compose run --rm --build stt-test                         # tests de STT
 docker compose exec tts python scripts/benchmark.py --voice mi_voz
+docker compose exec stt python scripts/compare_models.py
 docker compose down                                              # detener
 ```
 
@@ -53,7 +58,18 @@ No uses `docker compose down -v` salvo que quieras volver a descargar los modelo
 **Criterio de salida:** la voz generada se reconoce como la original y el inglés se entiende sin esfuerzo. Si no se cumple, evaluar OpenVoice V2 antes de seguir.
 
 ### Fase 2: reconocimiento de voz
-- [ ] Servicio con Faster-Whisper; comparar `small` y `large-v3-turbo` en español rioplatense
+- [x] Servicio con Faster-Whisper en Docker con GPU
+- [x] Comparar `small` y `large-v3-turbo` con audio sintético
+- [ ] Repetir la comparación con grabaciones reales y elegir el modelo
+
+Medición del 2026-12-26 con cuatro frases sintéticas (18,1 s de audio, 56 palabras):
+
+| Modelo | Palabras con error | Tiempo total |
+| --- | --- | --- |
+| `small` | 1 | 1,78 s |
+| `large-v3-turbo` | 2 | 1,29 s |
+
+La diferencia es de una palabra, así que no decide nada. `large-v3-turbo` queda por defecto de forma provisoria. Con los dos servicios cargados, la GPU usaba 5,8 GB en total, incluido el escritorio de Windows.
 
 **Criterio de salida:** transcribe correctamente frases reales, incluidos los términos técnicos en inglés, y convive con el TTS en la GPU.
 
@@ -92,7 +108,7 @@ El proyecto puede llegar a ser un producto comercial: verificá la licencia de l
 | OpenVoice V2 | TTS | MIT | Alternativa |
 | Coqui XTTS-v2 | TTS | CPML, no comercial | Descartado |
 | F5-TTS | TTS | Pesos CC-BY-NC | Descartado |
-| Faster-Whisper | STT | MIT | Fase 2 |
+| Faster-Whisper (`small`, `large-v3-turbo`) | STT | MIT | En uso |
 | opus-mt-es-en | Traducción | Apache-2.0 | Fase 3 |
 
 Sobre Chatterbox:

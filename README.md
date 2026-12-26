@@ -2,24 +2,29 @@
 
 Traducción de voz del español al inglés conservando la voz de quien habla, con modelos locales.
 
-Por ahora incluye la primera etapa: un servicio que genera voz en inglés o español a partir de un texto y una muestra de voz, con [Chatterbox Multilingual V3](https://github.com/resemble-ai/chatterbox). El plan completo está en [AGENTS.md](AGENTS.md).
+Por ahora incluye dos servicios independientes:
+
+- **TTS** (puerto 8000): genera voz en inglés o español a partir de un texto y una muestra de voz, con [Chatterbox Multilingual V3](https://github.com/resemble-ai/chatterbox).
+- **STT** (puerto 8001): transcribe audio en español o inglés, con [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper).
+
+Todavía falta la traducción que los conecta. El plan completo está en [AGENTS.md](AGENTS.md).
 
 ## Requisitos
 
 - Docker Desktop con WSL 2
 - GPU NVIDIA con el driver actualizado
-- Unos 15 GB libres para la imagen y los modelos, más el espacio que use la caché de construcción de Docker
+- Unos 25 GB libres para las imágenes y los modelos, más el espacio que use la caché de construcción de Docker
 
 ## Inicio
 
 ```powershell
 docker compose up -d --build
-docker compose logs -f tts
+docker compose logs -f
 ```
 
-El primer inicio descarga unos 3,2 GB de modelos, que quedan guardados en un volumen de Docker. El servicio está listo cuando `http://localhost:8000/health` responde `"status": "ready"`.
+El primer inicio descarga unos 5 GB de modelos, que quedan guardados en un volumen de Docker. Cada servicio está listo cuando su `/health` responde `"status": "ready"`: `http://localhost:8000/health` y `http://localhost:8001/health`.
 
-Para cambiar el puerto o el modelo, copiá `.env.example` como `.env` y editalo.
+Para cambiar los puertos o los modelos, copiá `.env.example` como `.env` y editalo.
 
 ## Clonar tu voz
 
@@ -35,7 +40,7 @@ Si el inglés sale con mucho acento, repetí la prueba con `--cfg-weight 0` y co
 
 Los audios quedan en `outputs/`. Las carpetas `voices/` y `outputs/` están excluidas de git. Usá solo tu voz o la de personas que lo hayan autorizado.
 
-## API
+## API de voz (TTS)
 
 La documentación interactiva está en `http://localhost:8000/docs`. Ejemplo en PowerShell:
 
@@ -52,7 +57,25 @@ Invoke-WebRequest http://localhost:8000/v1/synthesize -Method Post -UseBasicPars
 | `exaggeration` | Expresividad, de 0 a 2 (por defecto 0.5) |
 | `cfg_weight` | De 0 a 1 (por defecto 0.5). Si se filtra el acento de la muestra, probá con 0 |
 
-El servicio no tiene autenticación y solo acepta conexiones desde esta PC.
+## API de transcripción (STT)
+
+La documentación interactiva está en `http://localhost:8001/docs`. Recibe un archivo de audio de hasta 25 MB y, opcionalmente, `language` (`es` por defecto, o `en`):
+
+```powershell
+curl.exe -F "file=@voices/mi_voz.wav" http://localhost:8001/v1/transcribe
+```
+
+Devuelve el texto completo, los segmentos con sus tiempos y la duración del proceso.
+
+Para comparar modelos con tus grabaciones, creá `outputs/mis_muestras/` con cada audio y un `.txt` del mismo nombre que tenga las palabras exactas:
+
+```powershell
+docker compose exec stt python scripts/compare_models.py --samples /data/outputs/mis_muestras
+```
+
+Sin `--samples`, usa frases sintéticas generadas por el servicio TTS.
+
+Los servicios no tienen autenticación y solo aceptan conexiones desde esta PC.
 
 ## Tests
 
@@ -60,4 +83,5 @@ No necesitan GPU ni descargan modelos:
 
 ```powershell
 docker compose run --rm --build tts-test
+docker compose run --rm --build stt-test
 ```
