@@ -54,6 +54,9 @@ class ChatterboxEngine:
                 device=self.settings.device, t3_model=self.settings.model
             )
             self._default_conds = self._model.conds
+            # The first synthesis is several seconds slower, so do it before the
+            # service reports that it is ready.
+            self._model.generate("Warming up.", language_id="en")
             self.status = "ready"
             logger.info("Model loaded in %.1fs", time.perf_counter() - started)
         except Exception:
