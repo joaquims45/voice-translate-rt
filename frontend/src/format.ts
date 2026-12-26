@@ -18,7 +18,3 @@ export function formatClock(seconds: number): string {
 export function formatSeconds(seconds: number): string {
   return `${seconds.toFixed(1).replace(".", ",")} s`;
 }
-
-export function base64ToBlob(data: string, type: string): Blob {
-  return new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type });
-}

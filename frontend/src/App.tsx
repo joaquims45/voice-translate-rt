@@ -1,26 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { isReady, listVoices, translateSpeech, type Translation } from "./api";
-import { base64ToBlob, formatClock, formatSeconds } from "./format";
+import { isReady, listVoices } from "./api";
+import { formatClock, formatSeconds } from "./format";
+import { useConversation } from "./useConversation";
 import { useRecorder } from "./useRecorder";
+import { useTranslations } from "./useTranslations";
 import { VoicePanel } from "./VoicePanel";
 
 const MAX_SECONDS = 60;
-
-interface Turn extends Omit<Translation, "audio_base64"> {
-  id: number;
-  voice: string;
-  audioUrl: string;
-}
 
 export function App() {
   const [ready, setReady] = useState(false);
   const [voices, setVoices] = useState<string[]>([]);
   const [voice, setVoice] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [continuous, setContinuous] = useState(false);
+  const [headphones, setHeadphones] = useState(false);
   const [error, setError] = useState("");
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const nextId = useRef(0);
+  const { turns, pending, player, translate } = useTranslations(setError);
 
   const refreshVoices = useCallback(async () => setVoices(await listVoices()), []);
 
@@ -44,31 +40,44 @@ export function App() {
     if (ready) refreshVoices().catch((e: Error) => setError(e.message));
   }, [ready, refreshVoices]);
 
-  async function translate(audio: Blob) {
-    setBusy(true);
-    setError("");
-    try {
-      const { audio_base64, ...result } = await translateSpeech(audio, voice);
-      const audioUrl = URL.createObjectURL(base64ToBlob(audio_base64, "audio/wav"));
-      setTurns((all) => [{ ...result, id: nextId.current++, voice, audioUrl }, ...all]);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const recorder = useRecorder({
     maxSeconds: MAX_SECONDS,
-    onRecorded: translate,
+    onRecorded: (audio) => translate(audio, voice),
     onError: setError,
   });
+  const conversation = useConversation({
+    onPhrase: (audio) => translate(audio, voice, true),
+    onError: setError,
+    // Without headphones the microphone would pick up the translation.
+    isMuted: () => !headphones && player.playing,
+  });
 
-  let status = "Tocá para hablar en español";
-  if (!ready) status = "Cargando los modelos. La primera vez puede tardar varios minutos.";
-  else if (busy) status = "Traduciendo…";
-  else if (recorder.recording) {
+  const active = recorder.recording || conversation.listening;
+  const blocked = !ready || (pending > 0 && !active);
+
+  function toggle() {
+    setError("");
+    player.unlock();
+    if (recorder.recording) recorder.stop();
+    else if (conversation.listening) conversation.stop();
+    else void (continuous ? conversation : recorder).start();
+  }
+
+  let status = continuous
+    ? "Tocá para empezar la conversación"
+    : "Tocá para hablar en español";
+  if (recorder.recording) {
     status = `${formatClock(recorder.seconds)} de ${formatClock(MAX_SECONDS)}. Tocá para traducir`;
+  } else if (conversation.listening) {
+    status = conversation.speaking
+      ? "Escuchando…"
+      : pending > 0
+        ? "Traduciendo…"
+        : "Hablá cuando quieras. Se traduce en cada pausa";
+  } else if (!ready) {
+    status = "Cargando los modelos. La primera vez puede tardar varios minutos.";
+  } else if (pending > 0) {
+    status = "Traduciendo…";
   }
 
   return (
@@ -80,17 +89,13 @@ export function App() {
 
       <section className="talk" aria-label="Traducir">
         <button
-          className={`mic ${recorder.recording ? "recording" : ""}`}
-          aria-label={recorder.recording ? "Detener y traducir" : "Grabar"}
-          disabled={!ready || busy}
-          onClick={() => {
-            setError("");
-            if (recorder.recording) recorder.stop();
-            else void recorder.start();
-          }}
+          className={`mic ${active ? "recording" : ""}`}
+          aria-label={active ? "Detener" : "Hablar"}
+          disabled={blocked}
+          onClick={toggle}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            {recorder.recording ? (
+            {active ? (
               <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
             ) : (
               <path
@@ -104,17 +109,41 @@ export function App() {
           </svg>
         </button>
         <p className="status" aria-live="polite">{status}</p>
+        <div className="options">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={continuous}
+              disabled={active}
+              onChange={(e) => setContinuous(e.target.checked)}
+            />
+            Modo conversación: traducir en cada pausa
+          </label>
+          {continuous && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={headphones}
+                onChange={(e) => setHeadphones(e.target.checked)}
+              />
+              Uso auriculares: seguir escuchando mientras suena la traducción
+            </label>
+          )}
+        </div>
         <label className="file">
           o traducir un archivo de audio
           <input
             type="file"
             accept="audio/*"
-            disabled={!ready || busy || recorder.recording}
+            disabled={blocked || active}
             onChange={(e) => {
               const file = e.target.files?.[0];
               // Cleared so the same file can be chosen again.
               e.target.value = "";
-              if (file) void translate(file);
+              if (!file) return;
+              setError("");
+              player.unlock();
+              translate(file, voice);
             }}
           />
         </label>
@@ -124,7 +153,7 @@ export function App() {
       <VoicePanel
         voices={voices}
         selected={voice}
-        disabled={!ready || busy || recorder.recording}
+        disabled={blocked || active}
         onSelect={setVoice}
         onChange={refreshVoices}
       />
@@ -133,20 +162,26 @@ export function App() {
         <section aria-labelledby="turns-title">
           <h2 id="turns-title">Traducciones</h2>
           <ol className="turns">
-            {turns.map((turn, index) => (
+            {turns.map((turn) => (
               <li key={turn.id} className="panel">
-                <p lang="es" className="source">{turn.source_text}</p>
-                <p lang="en" className="target">{turn.translated_text}</p>
-                <audio controls autoPlay={index === 0} src={turn.audioUrl} />
+                <p lang="es" className="source">{turn.source}</p>
+                {turn.target && <p lang="en" className="target">{turn.target}</p>}
+                {turn.audioUrl && (
+                  <audio controls src={turn.audioUrl} onPlay={() => player.stop()} />
+                )}
+                {turn.error && <p className="error" role="alert">{turn.error}</p>}
                 <p className="meta">
-                  {turn.voice || "Voz genérica"} · listo en{" "}
-                  {formatSeconds(turn.timings.total)} (transcribir{" "}
-                  {formatSeconds(turn.timings.transcribe)}, traducir{" "}
-                  {formatSeconds(turn.timings.translate)}, generar voz{" "}
-                  {formatSeconds(turn.timings.synthesize)}) ·{" "}
-                  <a href={turn.audioUrl} download={`traduccion_${turn.id + 1}.wav`}>
-                    Descargar
-                  </a>
+                  {turn.voice || "Voz genérica"}
+                  {turn.firstAudio !== undefined &&
+                    ` · primera oración lista en ${formatSeconds(turn.firstAudio)}`}
+                  {turn.audioUrl && (
+                    <>
+                      {" · "}
+                      <a href={turn.audioUrl} download={`traduccion_${turn.id + 1}.wav`}>
+                        Descargar
+                      </a>
+                    </>
+                  )}
                 </p>
               </li>
             ))}

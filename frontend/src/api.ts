@@ -1,16 +1,12 @@
-export interface Translation {
-  source_text: string;
-  translated_text: string;
-  source_audio_seconds: number;
-  audio_seconds: number;
-  timings: {
-    transcribe: number;
-    translate: number;
-    synthesize: number;
-    total: number;
-  };
-  audio_base64: string;
-}
+import { readLines } from "./lines";
+
+export type TranslationEvent =
+  | { type: "transcription" | "translation"; seconds: number; text: string }
+  | { type: "audio"; seconds: number; wav: Uint8Array<ArrayBuffer> }
+  | { type: "done"; seconds: number };
+
+/** The audio had no speech: expected while listening continuously. */
+export class NoSpeechError extends Error {}
 
 // The services answer in English; these are the messages a user can act on.
 const MESSAGES: [RegExp, string][] = [
@@ -37,6 +33,11 @@ export function errorMessage(status: number, body: unknown): string {
   return `Algo falló en el servidor (error ${status}).`;
 }
 
+function toError(status: number, body: unknown): Error {
+  const message = errorMessage(status, body);
+  return message === MESSAGES[0]![1] ? new NoSpeechError(message) : new Error(message);
+}
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
@@ -46,7 +47,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   }
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => null);
-    throw new Error(errorMessage(response.status, body));
+    throw toError(response.status, body);
   }
   return response;
 }
@@ -77,10 +78,35 @@ export async function deleteVoice(name: string): Promise<void> {
   await request(`/api/voices/${encodeURIComponent(name)}`, { method: "DELETE" });
 }
 
-export async function translateSpeech(audio: Blob, voice: string): Promise<Translation> {
+export async function streamTranslation(
+  audio: Blob,
+  voice: string,
+  onEvent: (event: TranslationEvent) => void,
+): Promise<void> {
   const form = new FormData();
   form.append("file", audio, "speech");
   if (voice) form.append("voice", voice);
-  const response = await request("/api/speech-translate", { method: "POST", body: form });
-  return (await response.json()) as Translation;
+  const response = await request("/api/speech-translate/stream", {
+    method: "POST",
+    body: form,
+  });
+
+  let finished = false;
+  try {
+    for await (const line of readLines(response.body!)) {
+      const event = JSON.parse(line);
+      if (event.type === "error") throw toError(event.status, event);
+      if (event.type === "audio") {
+        const wav = Uint8Array.from(atob(event.audio_base64), (c) => c.charCodeAt(0));
+        onEvent({ type: "audio", seconds: event.seconds, wav });
+      } else {
+        onEvent(event);
+      }
+      finished = event.type === "done";
+    }
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error("Se cortó la conexión con el servidor.");
+    throw e;
+  }
+  if (!finished) throw new Error("Se cortó la conexión con el servidor.");
 }
