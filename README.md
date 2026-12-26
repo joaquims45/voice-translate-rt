@@ -2,9 +2,9 @@
 
 Traducción de voz del español al inglés conservando la voz de quien habla, con modelos locales.
 
-Recibe una grabación en español y devuelve el audio en inglés, por turnos y todavía sin interfaz gráfica. Son cuatro APIs:
+Recibe una grabación en español y devuelve el audio en inglés, por turnos. Se usa desde el navegador, en `http://localhost:3000`, y por detrás hay cuatro APIs:
 
-- **Pipeline** (puerto 8003): coordina a los otros tres. Es el que se usa normalmente.
+- **Pipeline** (puerto 8003): coordina a los otros tres. Es el que usa la aplicación web.
 - **TTS** (puerto 8000): genera voz en inglés o español a partir de un texto y una muestra de voz, con [Chatterbox Multilingual V3](https://github.com/resemble-ai/chatterbox).
 - **STT** (puerto 8001): transcribe audio en español o inglés, con [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper).
 - **Traducción** (puerto 8002): traduce texto del español al inglés con el LLM local [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), que corre en un contenedor aparte (`llm`). Si falla, usa [OPUS-MT](https://huggingface.co/Helsinki-NLP/opus-mt-es-en) en CPU.
@@ -24,7 +24,17 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-El primer inicio descarga unos 7,5 GB de modelos, que quedan guardados en volúmenes de Docker. Todo está listo cuando `http://localhost:8003/health` responde `"status": "ready"`; ahí también se ve el estado de cada servicio.
+El primer inicio descarga unos 7,5 GB de modelos, que quedan guardados en volúmenes de Docker. Después abrí `http://localhost:3000`: la página avisa mientras se cargan los modelos. Para ver el estado de cada servicio, entrá a `http://localhost:8003/health`.
+
+## Uso
+
+1. Elegí **Agregar mi voz**, grabá entre 15 y 30 segundos en español y guardala.
+2. Tocá el micrófono, hablá hasta un minuto y volvé a tocarlo.
+3. El audio en inglés se reproduce solo cuando está listo.
+
+Las voces se guardan en `voices/` y se pueden borrar desde la misma página. Las traducciones no se guardan: descargá las que quieras conservar antes de cerrar la página.
+
+El resto de esta guía es para usar los servicios desde la terminal.
 
 Para cambiar los puertos o los modelos, copiá `.env.example` como `.env` y editalo.
 
@@ -70,6 +80,8 @@ Invoke-WebRequest http://localhost:8000/v1/synthesize -Method Post -UseBasicPars
 | `language` | Idioma del texto: `en` (por defecto) o `es` |
 | `exaggeration` | Expresividad, de 0 a 2 (por defecto 0.5) |
 | `cfg_weight` | De 0 a 1 (por defecto 0.5). Si se filtra el acento de la muestra, probá con 0 |
+
+Para administrar las muestras: `GET /v1/voices` las lista, `POST /v1/voices` agrega una (`name`, `file` y `consent=true`) y `DELETE /v1/voices/{name}` la borra. Al agregarla se convierte a WAV, se quita el silencio inicial y se exigen al menos 5 segundos de audio.
 
 ## API de transcripción (STT)
 
@@ -117,4 +129,5 @@ docker compose run --rm --build tts-test
 docker compose run --rm --build stt-test
 docker compose run --rm --build translate-test
 docker compose run --rm --build pipeline-test
+docker compose build web
 ```

@@ -14,7 +14,7 @@ Equipo de referencia: RTX 3060 de 12 GB, 32 GB de RAM, i7-12700KF, Windows 11 co
 
 ## Estado
 
-El pipeline por turnos (fase 4) funciona de punta a punta. Queda pendiente de las fases 1 a 3: evaluar la clonación y el reconocimiento de voz con grabaciones reales.
+La aplicación web (fase 5) permite grabar, clonar una voz y traducir por turnos. Queda pendiente de las fases 1 a 3: evaluar la clonación y el reconocimiento de voz con grabaciones reales.
 
 Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el modelo: entre 4,3 y 5,5 s para generar frases de 6,6 a 8,8 s (RTF de 0,63 a 0,67) y 3,5 GB de VRAM reservada como máximo. El audio se entrega completo, sin streaming.
 
@@ -34,6 +34,7 @@ Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el m
 | `services/pipeline/app/` | Coordina los tres servicios: audio en español → audio en inglés |
 | `services/pipeline/scripts/translate_file.py` | Traduce una grabación y muestra el tiempo de cada etapa |
 | `services/pipeline/tests/` | Tests con servicios simulados |
+| `frontend/` | Aplicación React (Vite, TypeScript), servida por nginx, que también redirige `/api` |
 | `config/glossary.txt` | Términos técnicos que Whisper debe reconocer |
 | `voices/` | Muestras de voz (ignoradas por git) |
 | `outputs/` | Audios generados (ignorados por git) |
@@ -49,6 +50,7 @@ docker compose run --rm --build tts-test                         # tests de TTS
 docker compose run --rm --build stt-test                         # tests de STT
 docker compose run --rm --build translate-test                   # tests de traducción
 docker compose run --rm --build pipeline-test                    # tests del pipeline
+docker compose build web                                         # compila el frontend y corre sus tests
 docker compose exec tts python scripts/benchmark.py --voice mi_voz
 docker compose exec stt python scripts/compare_models.py
 docker compose exec translate python scripts/evaluate.py
@@ -120,10 +122,10 @@ La generación de voz ocupa entre el 70 % y el 90 % del tiempo: es la etapa que 
 **Criterio de salida:** un audio en español produce un audio en inglés con una sola llamada, y se conoce qué etapa limita la velocidad.
 
 ### Fase 5: frontend
-- [ ] Aplicación React: grabar, ver transcripción y traducción, reproducir el resultado
-- [ ] Alta de la muestra de voz con consentimiento explícito
+- [x] Aplicación React: grabar, ver transcripción y traducción, reproducir el resultado
+- [x] Alta y borrado de muestras de voz, con consentimiento explícito
 
-**Criterio de salida:** se completa una traducción desde el navegador sin usar la terminal.
+**Criterio de salida:** se completa una traducción desde el navegador sin usar la terminal. Cumplido el 2026-12-26 en Chrome, con un micrófono simulado.
 
 ### Fase 6: tiempo real
 - [ ] Detección de voz (VAD), WebSocket y generación por oraciones
@@ -153,6 +155,13 @@ Sobre Chatterbox:
 - El condicionamiento usa sobre todo los primeros 10 segundos de la muestra, así que el comienzo tiene que estar limpio.
 - Un pedido admite 300 caracteres porque el modelo se detiene a los 1000 tokens de voz, unos 40 segundos.
 - `generate` guarda la voz activa en el modelo. No quites el lock de `engine.py`.
+
+## Frontend
+
+- Para desarrollar con recarga automática: `docker compose up -d` y, en `frontend/`, `npm install` y `npm run dev`. Vite redirige `/api` a los servicios.
+- Si cambiás una ruta, actualizala en `nginx.conf` y en `vite.config.ts`.
+- Los servicios responden errores en inglés; `src/api.ts` los traduce a mensajes en español.
+- El micrófono solo funciona en `localhost` o con HTTPS.
 
 ## Reglas
 
