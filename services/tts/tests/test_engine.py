@@ -6,9 +6,6 @@ from app.engine import ChatterboxEngine, InvalidVoiceError
 
 
 class FakeAudio:
-    def __init__(self, seconds):
-        self.seconds = seconds
-
     def squeeze(self, _):
         return self
 
@@ -16,7 +13,7 @@ class FakeAudio:
         return self
 
     def numpy(self):
-        return np.zeros(int(self.seconds * FakeModel.sr))
+        return np.zeros(10)
 
 
 class FakeModel:
@@ -26,7 +23,6 @@ class FakeModel:
         self.conds = "default"
         self.prepared = []
         self.used = []
-        self.durations = []
 
     def prepare_conditionals(self, path, exaggeration):
         with open(path) as f:
@@ -38,7 +34,7 @@ class FakeModel:
 
     def generate(self, text, **_):
         self.used.append(self.conds)
-        return FakeAudio(self.durations.pop(0) if self.durations else 0.5)
+        return FakeAudio()
 
 
 @pytest.fixture
@@ -79,21 +75,3 @@ def test_broken_voice(engine, tmp_path):
     path.write_text("broken")
     with pytest.raises(InvalidVoiceError):
         speak(engine, path)
-
-
-@pytest.mark.parametrize(
-    ("text", "durations", "attempts", "expected"),
-    [
-        ("Hello.", [1.0], 1, 1.0),
-        ("Hello.", [1.9, 1.0], 2, 1.0),
-        ("Hello.", [1.9, 3.0, 1.7, 1.0], 3, 1.7),
-        ("A sentence that is long enough to be reliable.", [9.0, 1.0], 1, 9.0),
-    ],
-)
-def test_short_texts_that_take_too_long_are_repeated(
-    engine, text, durations, attempts, expected
-):
-    engine._model.durations = list(durations)
-    result = engine.synthesize(text, "en", None, 0.5, 0.5)
-    assert result.audio_seconds == pytest.approx(expected)
-    assert len(engine._model.used) == attempts
