@@ -1,4 +1,4 @@
-import { Mic, type LucideIcon } from "lucide-react";
+import { AudioLines, Mic, type LucideIcon } from "lucide-react";
 
 export interface Section {
   path: string;
@@ -7,4 +7,7 @@ export interface Section {
 }
 
 /** In the order of the navigation. */
-export const SECTIONS: Section[] = [{ path: "/", label: "Traducir", icon: Mic }];
+export const SECTIONS: Section[] = [
+  { path: "/", label: "Traducir", icon: Mic },
+  { path: "/voces", label: "Voces", icon: AudioLines },
+];

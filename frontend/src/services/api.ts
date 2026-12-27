@@ -65,6 +65,10 @@ export async function listVoices(): Promise<string[]> {
   return ((await response.json()) as { voices: string[] }).voices;
 }
 
+export function voiceSampleUrl(name: string): string {
+  return `/api/voices/${encodeURIComponent(name)}/audio`;
+}
+
 export async function createVoice(name: string, audio: Blob): Promise<void> {
   const form = new FormData();
   form.append("name", name);
