@@ -7,6 +7,10 @@ RUN ct2-transformers-converter --model Helsinki-NLP/opus-mt-es-en \
     --revision c96e2c5399ebfae4fc43d9669556b9afa74bb69d \
     --quantization int8 --copy_files source.spm target.spm \
     --output_dir /models/es-en
+RUN ct2-transformers-converter --model Helsinki-NLP/opus-mt-en-es \
+    --revision 5bc4493d463cf000c1f0b50f8d56886a392ed4ab \
+    --quantization int8 --copy_files source.spm target.spm \
+    --output_dir /models/en-es
 
 
 FROM python:3.11-slim AS runtime

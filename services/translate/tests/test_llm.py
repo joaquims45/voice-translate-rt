@@ -5,7 +5,7 @@ from app.engine import LlmEngine, Translation
 
 
 class FakeOpus:
-    def translate(self, text):
+    def translate(self, text, source):
         return Translation("Fallback.", "opus", 0.01)
 
 
@@ -22,8 +22,13 @@ def answer(content, finish_reason="stop"):
 
 
 def test_llm_translation():
-    result = make_engine(lambda _: answer(" Good\nmorning. ")).translate("Buen día.")
+    result = make_engine(lambda _: answer(" Good\nmorning. ")).translate("Buen día.", "es")
     assert (result.text, result.engine) == ("Good morning.", "llm")
+
+
+def test_marks_are_removed():
+    result = make_engine(lambda _: answer("<speech>Hola.</speech>")).translate("Hi.", "en")
+    assert (result.text, result.engine) == ("Hola.", "llm")
 
 
 @pytest.mark.parametrize(
@@ -39,8 +44,21 @@ def test_llm_translation():
     ],
 )
 def test_unusable_answers_fall_back_to_opus(response):
-    result = make_engine(lambda _: response).translate("Buen día.")
+    result = make_engine(lambda _: response).translate("Buen día.", "es")
     assert (result.text, result.engine) == ("Fallback.", "opus")
+
+
+def test_direction_changes_the_instructions():
+    seen = []
+
+    def handler(request):
+        seen.append(request.content.decode())
+        return answer("Hola.")
+
+    engine = make_engine(handler)
+    engine.translate("Hi.", "en")
+    engine.translate("Hola.", "es")
+    assert "into Spanish" in seen[0] and "into Spanish" not in seen[1]
 
 
 def test_unreachable_llm_falls_back_to_opus():
@@ -48,5 +66,5 @@ def test_unreachable_llm_falls_back_to_opus():
         raise httpx.ConnectError("down")
 
     engine = make_engine(fail)
-    assert engine.translate("Hola.").engine == "opus"
+    assert engine.translate("Hola.", "es").engine == "opus"
     assert engine.available() is False

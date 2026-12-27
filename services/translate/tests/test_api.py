@@ -12,8 +12,8 @@ class FakeEngine:
     def available(self):
         return True
 
-    def translate(self, text):
-        self.calls.append(text)
+    def translate(self, text, source):
+        self.calls.append((text, source))
         return Translation("Hello.", "opus", 0.01)
 
 
@@ -43,10 +43,15 @@ def test_translate(client, engine):
         "engine": "opus",
         "processing_seconds": 0.01,
     }
-    assert engine.calls == ["Hola."]
+    assert engine.calls == [("Hola.", "es")]
 
 
-@pytest.mark.parametrize("payload", [{}, {"text": "  "}, {"text": "a" * 5001}])
+def test_translate_from_english(client, engine):
+    client.post("/v1/translate", json={"text": "Hi.", "source": "en"})
+    assert engine.calls == [("Hi.", "en")]
+
+
+@pytest.mark.parametrize("payload", [{}, {"text": "  "}, {"text": "a" * 5001}, {"text": "a", "source": "fr"}])
 def test_invalid_input_returns_422(client, engine, payload):
     assert client.post("/v1/translate", json=payload).status_code == 422
     assert engine.calls == []
