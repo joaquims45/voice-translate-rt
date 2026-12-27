@@ -42,6 +42,10 @@ h3 {
   text-wrap: balance;
 }
 
+a {
+  color: var(--amber);
+}
+
 button,
 input {
   font: inherit;

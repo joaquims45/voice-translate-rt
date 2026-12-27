@@ -6,6 +6,7 @@ import { useConversation } from "@/hooks/apps/useConversation";
 import { usePlayback } from "@/hooks/apps/usePlayback";
 import { useRecorder } from "@/hooks/apps/useRecorder";
 import { useTranslations } from "@/hooks/apps/useTranslations";
+import { addEntry } from "@/services/historyDb";
 import { playback } from "@/services/playback";
 import type { Turn } from "@/types";
 import { useAppContext } from ".";
@@ -38,7 +39,16 @@ export const SessionProvider: FC<PropsWithChildren> = ({ children }) => {
 
   const { turns, pending, stage, translate, retry } = useTranslations({
     onError: notify,
-    onFinished: () => undefined,
+    onFinished: (turn) => {
+      if (!settings.saveHistory) return;
+      addEntry(turn).catch((error: Error) =>
+        notify(
+          error.name === "QuotaExceededError"
+            ? "No queda espacio para el historial. Borrá traducciones viejas para seguir guardando."
+            : "La traducción no se pudo guardar en el historial.",
+        ),
+      );
+    },
   });
   const recorder = useRecorder({
     maxSeconds: MAX_SECONDS,
