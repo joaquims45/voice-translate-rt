@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 import soundfile as sf
 from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi import Path as PathParam
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
 from .config import Settings
@@ -126,6 +126,14 @@ def create_app(engine=None, settings: Settings | None = None) -> FastAPI:
         except InvalidSampleError as exc:
             raise HTTPException(422, str(exc)) from None
         return {"name": name}
+
+    @app.get("/v1/voices/{name}/audio", response_class=FileResponse)
+    def get_voice_audio(name: Annotated[str, PathParam(pattern=VOICE_NAME_PATTERN)]):
+        path = find_voice(settings.voices_dir, name)
+        if path is None:
+            raise HTTPException(404, f"Voice '{name}' not found")
+        # A deleted voice must not stay in the browser cache.
+        return FileResponse(path, headers={"Cache-Control": "no-store"})
 
     @app.delete("/v1/voices/{name}", status_code=204)
     def remove_voice(name: Annotated[str, PathParam(pattern=VOICE_NAME_PATTERN)]):

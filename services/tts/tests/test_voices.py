@@ -47,6 +47,16 @@ def test_voice_lifecycle(client, tmp_path):
     assert client.delete("/v1/voices/mi_voz").status_code == 404
 
 
+def test_voice_audio(client):
+    assert client.get("/v1/voices/mi_voz/audio").status_code == 404
+    post(client)
+    response = client.get("/v1/voices/mi_voz/audio")
+    assert response.status_code == 200
+    assert response.content[:4] == b"RIFF"
+    assert response.headers["cache-control"] == "no-store"
+    assert client.get("/v1/voices/..%2Fsecret/audio").status_code in (404, 422)
+
+
 def test_leading_silence_is_removed(client, tmp_path):
     assert post(client, make_audio(silence=3)).status_code == 201
     assert sf.info(tmp_path / "mi_voz.wav").duration == pytest.approx(6, abs=0.2)
