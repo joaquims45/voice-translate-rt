@@ -35,7 +35,7 @@ Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el m
 | `services/pipeline/scripts/translate_file.py` | Traduce una grabación y muestra el tiempo de cada etapa |
 | `services/pipeline/tests/` | Tests con servicios simulados |
 | `frontend/` | Aplicación React (Vite, TypeScript), servida por nginx, que también redirige `/api` |
-| `config/glossary.txt` | Términos técnicos que Whisper debe reconocer |
+| `config/glossary.txt` | Términos técnicos que Whisper debe reconocer. También se edita desde Ajustes |
 | `voices/` | Muestras de voz (ignoradas por git) |
 | `outputs/` | Audios generados (ignorados por git) |
 
@@ -128,6 +128,10 @@ La generación de voz ocupa entre el 70 % y el 90 % del tiempo: es la etapa que 
 - [x] Aplicación React: grabar, ver transcripción y traducción, reproducir el resultado
 - [x] Alta y borrado de muestras de voz, con consentimiento explícito
 
+- [x] Rediseño: secciones Traducir, Historial, Voces y Ajustes, reproductor fijo y aplicación instalable
+- [x] Historial de textos y audios en el navegador
+- [x] Glosario editable desde Ajustes
+
 **Criterio de salida:** se completa una traducción desde el navegador sin usar la terminal. Cumplido el 2026-12-26 en Chrome, con un micrófono simulado.
 
 ### Fase 6: tiempo real
@@ -181,9 +185,29 @@ Sobre Chatterbox:
 
 - Para desarrollar con recarga automática: `docker compose up -d` y, en `frontend/`, `npm install` y `npm run dev`. Vite redirige `/api` a los servicios.
 - Si cambiás una ruta, actualizala en `nginx.conf` y en `vite.config.ts`.
-- Los servicios responden errores en inglés; `src/api.ts` los traduce a mensajes en español.
-- `src/segmenter.ts` separa las frases comparando el volumen con el ruido de fondo. Los umbrales están en `SEGMENTER_DEFAULTS` y se ajustaron con audio sintético.
-- Sin auriculares, el micrófono se ignora mientras suena la traducción; si no, la aplicación se traduciría a sí misma.
+- La estructura de `src/` sigue la del proyecto `gent-front`:
+
+| Carpeta | Contenido |
+| --- | --- |
+| `pages/` | Una pantalla por sección, con carga diferida desde `AppRoutes.tsx` |
+| `modules/` | Partes propias de una sección |
+| `components/` | Componentes compartidos |
+| `context/` | Ajustes y avisos (`index.tsx`) y sesión de traducción (`session.tsx`) |
+| `hooks/api/`, `hooks/apps/` | Hooks que consultan servicios, y hooks de la aplicación |
+| `lib/` | Clases sin React: `Segmenter`, `Player`, `Playback`, `LevelMeter` |
+| `services/` | API, historial (IndexedDB), ajustes (`localStorage`) y reproductor compartido |
+| `helpers/`, `utils/` | Funciones puras, y funciones que usan el navegador |
+| `styles/`, `routes/`, `constants/`, `types/` | Tema, secciones del menú, constantes y tipos |
+
+- Cada componente es una carpeta con `index.tsx` y, si hacen falta, `styled.ts` (Emotion) y `types.ts`. Los imports usan `@/` y los tests van junto a lo que prueban.
+- Los colores son variables de `styles/theme/colors.css`. El degradado se reserva para el micrófono, el progreso y la acción principal.
+- La sesión de traducción vive por encima de las rutas: cambiar de sección no debe cortar la conversación ni el audio.
+- Todo audio se reproduce con `services/playback.ts`, nunca con un `<audio>` suelto: así el micrófono se ignora mientras suena.
+- La PWA guarda solo la interfaz, nunca `/api`, y pide permiso para actualizarse.
+- El puerto es 3100 porque 3000 es el habitual de otros proyectos, y una PWA instalada ahí interceptaría sus páginas.
+- Los servicios responden errores en inglés; `src/services/api.ts` los traduce a mensajes en español.
+- `src/lib/segmenter.ts` separa las frases comparando el volumen con el ruido de fondo. Los umbrales están en `SEGMENTER_DEFAULTS` y se ajustaron con audio sintético.
+- Sin auriculares, el micrófono se ignora mientras suena cualquier audio de la aplicación; si no, la aplicación se traduciría a sí misma.
 - El micrófono solo funciona en `localhost` o con HTTPS.
 
 ## Reglas

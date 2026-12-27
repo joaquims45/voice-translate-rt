@@ -2,7 +2,7 @@
 
 Traducción de voz del español al inglés conservando la voz de quien habla, con modelos locales.
 
-Recibe una grabación en español y devuelve el audio en inglés, por turnos. Se usa desde el navegador, en `http://localhost:3000`, y por detrás hay cuatro APIs:
+Recibe una grabación en español y devuelve el audio en inglés, por turnos. Se usa desde el navegador, en `http://localhost:3100`, y por detrás hay cuatro APIs:
 
 - **Pipeline** (puerto 8003): coordina a los otros tres. Es el que usa la aplicación web.
 - **TTS** (puerto 8000): genera voz en inglés o español a partir de un texto y una muestra de voz, con [Chatterbox Multilingual V3](https://github.com/resemble-ai/chatterbox).
@@ -24,17 +24,23 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-El primer inicio descarga unos 7,5 GB de modelos, que quedan guardados en volúmenes de Docker. Después abrí `http://localhost:3000`: la página avisa mientras se cargan los modelos. Para ver el estado de cada servicio, entrá a `http://localhost:8003/health`.
+El primer inicio descarga unos 7,5 GB de modelos, que quedan guardados en volúmenes de Docker. Después abrí `http://localhost:3100`: la página avisa mientras se cargan los modelos. Para ver el estado de cada servicio, entrá a `http://localhost:8003/health`.
 
 ## Uso
 
-1. Elegí **Agregar mi voz**, grabá entre 15 y 30 segundos en español y guardala.
-2. Tocá el micrófono, hablá hasta un minuto y volvé a tocarlo.
+1. En **Voces**, tocá **Agregar voz**, grabá entre 15 y 30 segundos en español y guardala.
+2. En **Traducir**, tocá el micrófono o la barra espaciadora, hablá hasta un minuto y volvé a tocarlo.
 3. El audio en inglés se reproduce solo, oración por oración, a medida que se genera.
 
-Con el **modo conversación** no hace falta tocar el botón en cada frase: la aplicación traduce cada vez que hacés una pausa. Marcá **Uso auriculares** solo si los tenés puestos; así podés seguir hablando mientras suena la traducción. Sin auriculares, el micrófono se ignora en ese momento para no traducir su propio audio.
+Con el **modo conversación** no hace falta tocar el botón en cada frase: la aplicación traduce cada vez que hacés una pausa. Activá **Uso auriculares** solo si los tenés puestos; así podés seguir hablando mientras suena la traducción. Sin auriculares, el micrófono se ignora en ese momento para no traducir su propio audio.
 
-Las voces se guardan en `voices/` y se pueden borrar desde la misma página. Las traducciones no se guardan: descargá las que quieras conservar antes de cerrar la página.
+Las otras secciones:
+
+- **Historial:** los textos y audios de tus traducciones. Se guardan solo en ese navegador; si borrás sus datos, se pierden. Se puede desactivar en Ajustes.
+- **Voces:** escuchar, elegir y borrar voces. Las muestras se guardan en `voices/`.
+- **Ajustes:** micrófono, pausa que separa las frases y glosario. Guardar el glosario modifica `config/glossary.txt`.
+
+Se puede instalar como aplicación desde la barra de direcciones de Chrome o Edge. Los servicios de Docker tienen que estar corriendo igual.
 
 El resto de esta guía es para usar los servicios desde la terminal.
 
