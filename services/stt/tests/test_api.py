@@ -3,7 +3,15 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.config import Settings
-from app.engine import InvalidAudioError, Segment, Transcription, load_glossary
+from app.engine import (
+    INVENTED,
+    InvalidAudioError,
+    Segment,
+    Transcription,
+    build_prompt,
+    load_glossary,
+    speech_seconds,
+)
 from app.main import create_app
 
 
@@ -87,3 +95,30 @@ def test_load_glossary(tmp_path):
     assert load_glossary(path) is None
     path.write_text("# comment\nNode.js\n\n pull request \n", encoding="utf-8")
     assert load_glossary(path) == "Node.js, pull request"
+
+
+def test_prompt_is_in_the_spoken_language():
+    assert build_prompt(None, "es") is None
+    assert build_prompt("Node.js, React", "es").startswith("Hola")
+    assert "Node.js, React" in build_prompt("Node.js, React", "es")
+    assert build_prompt("Node.js", "en").startswith("Hello")
+
+
+def test_speech_seconds_counts_only_confident_windows():
+    assert speech_seconds([0.1, 0.6, 0.69]) == 0
+    assert speech_seconds([0.9] * 10 + [0.5] * 50) == pytest.approx(0.32)
+
+
+@pytest.mark.parametrize(
+    ("text", "invented"),
+    [
+        ("Gracias por ver el video.", True),
+        ("¡Gracias por ver el vídeo!", True),
+        ("Subtítulos realizados por la comunidad de Amara.org", True),
+        ("¡Gracias!", False),
+        ("Gracias por ver el pull request.", False),
+        ("Te mando el video mañana.", False),
+    ],
+)
+def test_invented_sentences(text, invented):
+    assert bool(INVENTED.search(text)) is invented

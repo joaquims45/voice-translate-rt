@@ -12,6 +12,7 @@ GitHub
 PostgreSQL
 Redis
 API REST
+fullstack
 backend
 frontend
 endpoint
