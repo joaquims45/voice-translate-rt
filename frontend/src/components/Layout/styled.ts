@@ -4,7 +4,7 @@ import { NARROW, PHONE } from "@/styles/media";
 
 export const Shell = styled.div`
   display: grid;
-  grid-template: "nav main" minmax(0, 1fr) "player player" auto / 248px minmax(0, 1fr);
+  grid-template: "nav notice" auto "nav main" minmax(0, 1fr) "player player" auto / 248px minmax(0, 1fr);
   height: 100dvh;
 
   ${NARROW} {
@@ -12,7 +12,7 @@ export const Shell = styled.div`
   }
 
   ${PHONE} {
-    grid-template: "main" minmax(0, 1fr) "player" auto "nav" auto / minmax(0, 1fr);
+    grid-template: "notice" auto "main" minmax(0, 1fr) "player" auto "nav" auto / minmax(0, 1fr);
   }
 `;
 

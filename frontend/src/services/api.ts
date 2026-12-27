@@ -82,6 +82,20 @@ export async function deleteVoice(name: string): Promise<void> {
   await request(`/api/voices/${encodeURIComponent(name)}`, { method: "DELETE" });
 }
 
+export async function getGlossary(): Promise<string[]> {
+  const response = await request("/api/glossary");
+  return ((await response.json()) as { terms: string[] }).terms;
+}
+
+export async function saveGlossary(terms: string[]): Promise<string[]> {
+  const response = await request("/api/glossary", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ terms }),
+  });
+  return ((await response.json()) as { terms: string[] }).terms;
+}
+
 export async function streamTranslation(
   audio: Blob,
   voice: string,

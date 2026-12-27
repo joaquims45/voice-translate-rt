@@ -3,7 +3,9 @@ import styled from "@emotion/styled";
 export const Label = styled.label`
   display: grid;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
+  min-width: 0;
   font-size: 0.875rem;
   font-weight: 560;
 `;

@@ -60,7 +60,10 @@ const TalkPanel: FC<TalkPanelProps> = ({ compact }) => {
   const file = (
     <FileLabel aria-disabled={blocked || active} data-compact={compact}>
       <FileUp size={18} aria-hidden="true" />
-      <span>{compact ? "Subir audio" : "Subir un audio o arrastrarlo acá"}</span>
+      <span>
+        {compact ? "Subir audio" : "Subir un audio"}
+        {!compact && <Hint> o arrastrarlo acá</Hint>}
+      </span>
       <input
         className="sr-only"
         type="file"
