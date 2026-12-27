@@ -11,6 +11,22 @@ from app.main import create_app
 from .test_units import make_wav
 
 
+PEOPLE = {
+    "segments": [
+        {"start": 0.0, "end": 1.0, "speaker": 0},
+        {"start": 1.0, "end": 2.0, "speaker": 1},
+    ],
+    "speakers": [
+        {"embedding": [1.0, 0.0], "seconds": 1.0},
+        {"embedding": [0.0, 1.0], "seconds": 1.0},
+    ],
+}
+MEETING_WORDS = [
+    {"start": 0.1, "end": 0.8, "text": "Ready?"},
+    {"start": 1.1, "end": 1.8, "text": "Yes."},
+]
+
+
 class FakeServices:
     """Answers for the three services; tests override single responses."""
 
@@ -30,6 +46,10 @@ class FakeServices:
             return override
         if request.url.path == "/health":
             return httpx.Response(200, json={"status": "ready"})
+        if host == "speakers":
+            return httpx.Response(200, json=PEOPLE)
+        if host == "stt" and b"phrase.wav" in request.content:
+            return httpx.Response(200, json={"words": MEETING_WORDS})
         if host == "stt" and b"generated.wav" in request.content:
             self.checked += 1
             if self.check_fails:
@@ -38,7 +58,10 @@ class FakeServices:
         if host == "stt":
             return httpx.Response(200, json={"text": "Hola.", "audio_seconds": 1.0})
         if host == "translate":
-            assert json.loads(request.content) == {"text": "Hola."}
+            body = json.loads(request.content)
+            if body["source"] == "en":
+                return httpx.Response(200, json={"text": f"es:{body['text']}"})
+            assert body == {"text": "Hola.", "source": "es"}
             return httpx.Response(200, json={"text": "Hello."})
         self.synthesized.append(json.loads(request.content))
         return httpx.Response(200, content=make_wav(24000))
@@ -51,7 +74,9 @@ def services():
 
 @pytest.fixture
 def client(services):
-    settings = Settings("http://stt", "http://translate", "http://tts")
+    settings = Settings(
+        "http://stt", "http://translate", "http://speakers", "http://tts"
+    )
     with TestClient(create_app(settings, httpx.MockTransport(services))) as client:
         yield client
 
@@ -185,3 +210,35 @@ def test_audio_without_words_is_generated_once_more(client, services):
     services.heard = []
     assert post(client).status_code == 200
     assert len(services.synthesized) == 2
+
+
+def test_meeting_translation_by_speaker(client):
+    response = post(client, "/v1/meeting-translate")
+    assert response.status_code == 200
+    body = response.json()
+    assert [(s["speaker"], s["translated_text"]) for s in body["segments"]] == [
+        (0, "es:Ready?"),
+        (1, "es:Yes."),
+    ]
+    assert body["speakers"] == PEOPLE["speakers"]
+
+
+def test_meeting_without_identification(client, services):
+    whole = [(None, "Ready? Yes.")]
+
+    def translated(**data):
+        body = post(client, "/v1/meeting-translate", **data).json()
+        assert body["speakers"] == []
+        return [(s["speaker"], s["source_text"]) for s in body["segments"]]
+
+    assert translated(identify="false") == whole
+    # The subtitles keep working if that service is down.
+    services.overrides["speakers"] = httpx.ConnectError("down")
+    assert translated() == whole
+
+
+def test_meeting_silence_is_not_an_error(client, services):
+    services.overrides["stt"] = httpx.Response(200, json={"words": []})
+    response = post(client, "/v1/meeting-translate")
+    assert response.status_code == 200
+    assert response.json()["segments"] == []

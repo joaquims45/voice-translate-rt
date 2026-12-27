@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from .audio import join_wavs
 from .config import Settings
+from .meeting import split_by_speaker
 from .text import MIN_CHUNK_CHARS, split_text
 from .trim import MAX_CHARS as MAX_CHECKED_CHARS
 from .trim import trim_extra_speech
@@ -35,6 +36,25 @@ class Timings(BaseModel):
     translate: float
     synthesize: float
     total: float
+
+
+class MeetingSegment(BaseModel):
+    start: float
+    end: float
+    # Position in `speakers`, or null if the voice could not be identified.
+    speaker: int | None
+    source_text: str
+    translated_text: str
+
+
+class MeetingSpeaker(BaseModel):
+    embedding: list[float]
+    seconds: float
+
+
+class MeetingTranslation(BaseModel):
+    segments: list[MeetingSegment]
+    speakers: list[MeetingSpeaker]
 
 
 class SpeechTranslation(BaseModel):
@@ -116,17 +136,31 @@ def create_app(
             raise HTTPException(422, "No speech was detected in the audio")
         return transcription
 
-    async def translate(text: str) -> str:
+    async def translate(text: str, source: str = "es") -> str:
         response = await call(
             app.state.client,
             "translate",
             f"{settings.translate_url}/v1/translate",
-            json={"text": text},
+            json={"text": text, "source": source},
         )
         translated = response.json()["text"]
         if not translated.strip():
             raise HTTPException(502, "The translate service returned no text")
         return translated
+
+    async def diarize(audio: bytes) -> dict:
+        try:
+            response = await call(
+                app.state.client,
+                "speakers",
+                f"{settings.speakers_url}/v1/diarize",
+                files={"file": ("phrase.wav", audio)},
+            )
+        except HTTPException as exc:
+            # Subtitles without names are better than none.
+            logger.warning("Could not identify the speakers: %s", exc.detail)
+            return {"segments": [], "speakers": []}
+        return response.json()
 
     async def words_heard(wav: bytes) -> list[dict]:
         response = await call(
@@ -243,6 +277,48 @@ def create_app(
                 yield event("error", status=exc.status_code, detail=exc.detail)
 
         return StreamingResponse(events(), media_type="application/x-ndjson")
+
+    @app.post("/v1/meeting-translate")
+    async def meeting_translate(
+        file: Annotated[
+            UploadFile, File(description="English speech, as a mono WAV at 16 kHz")
+        ],
+        identify: Annotated[
+            bool, Form(description="Tell apart the people who speak")
+        ] = True,
+    ) -> MeetingTranslation:
+        """Translate a phrase of a meeting to Spanish, by speaker.
+
+        Speakers are numbered from zero in each request. To recognise them from
+        one phrase to the next, compare their embeddings.
+        """
+        audio = await file.read()
+
+        async def no_speakers() -> dict:
+            return {"segments": [], "speakers": []}
+
+        response, people = await asyncio.gather(
+            call(
+                app.state.client,
+                "stt",
+                f"{settings.stt_url}/v1/transcribe",
+                files={"file": ("phrase.wav", audio)},
+                data={"language": "en", "words": "true", "glossary": "true"},
+            ),
+            diarize(audio) if identify else no_speakers(),
+        )
+        runs = split_by_speaker(response.json()["words"], people["segments"])
+        segments = [
+            MeetingSegment(
+                start=run.words[0]["start"],
+                end=run.words[-1]["end"],
+                speaker=run.speaker,
+                source_text=run.text,
+                translated_text=await translate(run.text, "en"),
+            )
+            for run in runs
+        ]
+        return MeetingTranslation(segments=segments, speakers=people["speakers"])
 
     return app
 
