@@ -4,11 +4,35 @@ from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from .config import Settings
 from .engine import InvalidAudioError, Transcription, WhisperEngine
+from .glossary import MAX_TERM_CHARS, MAX_TERMS, read_terms, write_terms
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
+
+def _not_a_comment(term: str) -> str:
+    if term.startswith("#"):
+        raise ValueError("A term cannot start with #")
+    return term
+
+
+Term = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=MAX_TERM_CHARS,
+        pattern=r"^[^\x00-\x1f\x7f\u0085\u2028\u2029]+$",
+    ),
+    AfterValidator(_not_a_comment),
+]
+
+
+class Glossary(BaseModel):
+    terms: Annotated[list[Term], Field(max_length=MAX_TERMS)]
 
 
 def create_app(engine=None, settings: Settings | None = None) -> FastAPI:
@@ -50,6 +74,17 @@ def create_app(engine=None, settings: Settings | None = None) -> FastAPI:
             return engine.transcribe(file.file, language, words)
         except InvalidAudioError:
             raise HTTPException(422, "The file is not a usable audio file") from None
+
+    @app.get("/v1/glossary")
+    def get_glossary():
+        return {"terms": read_terms(settings.glossary)}
+
+    @app.put("/v1/glossary")
+    def put_glossary(glossary: Glossary) -> Glossary:
+        # Without repetitions, in the same order.
+        terms = list(dict.fromkeys(glossary.terms))
+        write_terms(settings.glossary, terms)
+        return Glossary(terms=terms)
 
     return app
 

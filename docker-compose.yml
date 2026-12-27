@@ -47,7 +47,7 @@ services:
       STT_MODEL: ${STT_MODEL:-large-v3-turbo}
       STT_COMPUTE_TYPE: ${STT_COMPUTE_TYPE:-int8_float16}
     volumes:
-      - ./config:/config:ro
+      - ./config:/config
       - hf-cache:/cache/huggingface
       - ./outputs:/data/outputs
     deploy:

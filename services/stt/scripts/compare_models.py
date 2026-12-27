@@ -18,7 +18,8 @@ from pathlib import Path
 from faster_whisper import WhisperModel
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app.engine import build_prompt, load_glossary  # noqa: E402
+from app.engine import build_prompt  # noqa: E402
+from app.glossary import load_glossary  # noqa: E402
 
 PHRASES = {
     "presentacion": (

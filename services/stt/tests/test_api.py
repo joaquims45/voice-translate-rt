@@ -10,9 +10,9 @@ from app.engine import (
     Transcription,
     Word,
     build_prompt,
-    load_glossary,
     speech_seconds,
 )
+from app.glossary import load_glossary
 from app.main import create_app
 
 

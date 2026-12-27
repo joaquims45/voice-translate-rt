@@ -3,10 +3,10 @@ import re
 import threading
 import time
 from dataclasses import dataclass
-from pathlib import Path
 from typing import BinaryIO
 
 from .config import Settings
+from .glossary import load_glossary
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -32,16 +32,6 @@ INVENTED = re.compile(
 
 class InvalidAudioError(Exception):
     """The uploaded file cannot be decoded as audio."""
-
-
-def load_glossary(path: Path) -> str | None:
-    """Read one term per line, skipping comments, as a comma-separated list."""
-    try:
-        lines = path.read_text(encoding="utf-8-sig").splitlines()
-    except FileNotFoundError:
-        return None
-    terms = [t for line in lines if (t := line.strip()) and not t.startswith("#")]
-    return ", ".join(terms) or None
 
 
 def build_prompt(glossary: str | None, language: str) -> str | None:
