@@ -120,7 +120,7 @@ Medición del 2026-12-26 con audio sintético y la voz incluida en el modelo:
 | 5,3 s | 0,35 s | 0,22 s | 3,31 s | 3,88 s |
 | 30,9 s | 0,63 s | 1,18 s | 15,77 s | 17,58 s |
 
-La generación de voz ocupa entre el 70 % y el 90 % del tiempo: es la etapa que hay que optimizar en la fase 6. Con todo cargado, la GPU usaba 9,4 GB, incluido el escritorio de Windows.
+La generación de voz ocupa entre el 70 % y el 90 % del tiempo: es la etapa que hay que optimizar en la fase 6. Con todo cargado, la GPU usaba 9,4 GB, incluido el escritorio de Windows. Con un juego abierto a la vez, los tiempos se duplican o más: cerralo antes de medir.
 
 **Criterio de salida:** un audio en español produce un audio en inglés con una sola llamada, y se conoce qué etapa limita la velocidad.
 
@@ -165,12 +165,16 @@ El proyecto puede llegar a ser un producto comercial: verificá la licencia de l
 
 Sobre Whisper:
 - Inventa frases como "Gracias por ver el video" cuando una ventana de 30 segundos tiene casi solo silencio. Con la configuración por defecto pasó en 2 de 18 audios de prueba; con la de `engine.py`, en ninguno. No la cambies sin repetir esa prueba con audios de alrededor de 30 segundos.
+- Tampoco contesta "nada" si recibe ruido o respiración: inventa. Por eso `engine.py` exige 0,25 s de voz clara antes de llamarlo y descarta las frases típicas de subtítulos.
+- El glosario va dentro de una frase en español. Como lista suelta de términos en inglés (`hotwords`), hacía que el español poco claro se transcribiera en inglés: "Soy desarrollador fullstack" → "So it is a roll out of full stack". Con ruido moderado, el cambio bajó los errores de 6 a 2 en 60 palabras. Con ruido fuerte sigue fallando (21 de 60).
 
 Sobre Chatterbox:
 - Se instala desde un commit fijo de GitHub. La versión 0.1.7 de PyPI no admite V3.
 - El condicionamiento usa sobre todo los primeros 10 segundos de la muestra, así que el comienzo tiene que estar limpio.
 - Un pedido admite 300 caracteres porque el modelo se detiene a los 1000 tokens de voz, unos 40 segundos.
-- Con textos muy cortos a veces repite ("Hello. Hello.") o agrega palabras. Se evita de dos maneras: el pipeline usa `cfg_weight` 0,5 en esos textos, y `engine.py` vuelve a generar los audios que duran demasiado. En la prueba final no hubo repeticiones en 29 frases; antes eran 4 de 10.
+- Con textos muy cortos repite ("Hello. Hello.") o agrega palabras, y depende de la voz: con la del usuario pasaba en cerca de la mitad de los casos. En textos de hasta 40 caracteres, el pipeline le hace escuchar el resultado a Whisper y corta lo que sobra (`services/pipeline/app/trim.py`).
+- No funcionaron: regenerar según la duración (las voces pausadas disparaban reintentos en falso y triplicaban la espera) ni subir `repetition_penalty` (con 2 o más, el modelo no termina y genera hasta 40 s de audio).
+- Probá los cambios de voz con una muestra real, no solo con la voz incluida: se comportan distinto.
 - `generate` guarda la voz activa en el modelo. No quites el lock de `engine.py`.
 
 ## Frontend
