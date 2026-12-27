@@ -18,7 +18,7 @@ from pathlib import Path
 from faster_whisper import WhisperModel
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app.engine import load_glossary  # noqa: E402
+from app.engine import build_prompt, load_glossary  # noqa: E402
 
 PHRASES = {
     "presentacion": (
@@ -105,7 +105,7 @@ def main() -> None:
     if not samples:
         parser.error(f"no .txt references found in {directory}")
 
-    hotwords = load_glossary(args.glossary)
+    prompt = build_prompt(load_glossary(args.glossary), "es")
     for name in args.models:
         model = WhisperModel(name, device="cuda", compute_type="int8_float16")
         # Warm up so the first phrase is not penalized.
@@ -118,7 +118,7 @@ def main() -> None:
             expected = words(reference.read_text(encoding="utf-8"))
             started = time.perf_counter()
             segments, info = model.transcribe(
-                str(path), language="es", vad_filter=True, hotwords=hotwords
+                str(path), language="es", vad_filter=True, initial_prompt=prompt
             )
             text = " ".join(s.text.strip() for s in segments)
             elapsed += time.perf_counter() - started
