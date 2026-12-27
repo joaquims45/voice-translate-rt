@@ -34,17 +34,20 @@ def create_app(engine=None, settings: Settings | None = None) -> FastAPI:
             },
         )
 
-    @app.post("/v1/transcribe")
+    @app.post("/v1/transcribe", response_model_exclude_none=True)
     def transcribe(
         file: Annotated[UploadFile, File()],
         language: Annotated[Literal["es", "en"], Form()] = "es",
+        words: Annotated[
+            bool, Form(description="Add the time of each word; ignores the glossary")
+        ] = False,
     ) -> Transcription:
         if not engine.ready:
             raise HTTPException(503, f"Model is not ready (status: {engine.status})")
         if file.size > MAX_UPLOAD_BYTES:
             raise HTTPException(413, "Audio file is larger than 25 MB")
         try:
-            return engine.transcribe(file.file, language)
+            return engine.transcribe(file.file, language, words)
         except InvalidAudioError:
             raise HTTPException(422, "The file is not a usable audio file") from None
 

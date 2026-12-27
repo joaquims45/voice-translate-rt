@@ -70,11 +70,19 @@ class Segment:
 
 
 @dataclass
+class Word:
+    start: float
+    end: float
+    text: str
+
+
+@dataclass
 class Transcription:
     text: str
     segments: list[Segment]
     audio_seconds: float
     processing_seconds: float
+    words: list[Word] | None = None
 
 
 class WhisperEngine:
@@ -112,7 +120,9 @@ class WhisperEngine:
             self.status = "error"
             logger.exception("Could not load the model")
 
-    def transcribe(self, audio: BinaryIO, language: str) -> Transcription:
+    def transcribe(
+        self, audio: BinaryIO, language: str, words: bool = False
+    ) -> Transcription:
         from faster_whisper.audio import decode_audio
 
         started = time.perf_counter()
@@ -127,7 +137,9 @@ class WhisperEngine:
         audio_seconds = round(len(samples) / SAMPLE_RATE, 3)
         if not self._has_speech(samples):
             elapsed = round(time.perf_counter() - started, 3)
-            return Transcription("", [], audio_seconds, elapsed)
+            return Transcription(
+                "", [], audio_seconds, elapsed, words=[] if words else None
+            )
 
         with self._lock:
             # Whisper invents sentences ("Gracias por ver el video") when a
@@ -140,20 +152,29 @@ class WhisperEngine:
                 vad_parameters={"min_silence_duration_ms": 500, "speech_pad_ms": 200},
                 condition_on_previous_text=False,
                 # Read every time so edits apply without a restart.
-                initial_prompt=build_prompt(
-                    load_glossary(self.settings.glossary), language
-                ),
+                # When checking generated speech, hints would hide its mistakes.
+                initial_prompt=None
+                if words
+                else build_prompt(load_glossary(self.settings.glossary), language),
+                word_timestamps=words,
             )
-            segments = [
-                Segment(round(s.start, 2), round(s.end, 2), s.text.strip())
-                for s in raw_segments
-                if not INVENTED.search(s.text)
+            kept = [s for s in raw_segments if not INVENTED.search(s.text)]
+        segments = [
+            Segment(round(s.start, 2), round(s.end, 2), s.text.strip()) for s in kept
+        ]
+        word_list = None
+        if words:
+            word_list = [
+                Word(round(w.start, 2), round(w.end, 2), w.word.strip())
+                for s in kept
+                for w in s.words
             ]
         return Transcription(
             text=" ".join(s.text for s in segments),
             segments=segments,
             audio_seconds=audio_seconds,
             processing_seconds=round(time.perf_counter() - started, 3),
+            words=word_list,
         )
 
     def _has_speech(self, samples) -> bool:
