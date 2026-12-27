@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { microphoneError } from "./microphone";
-import { Segmenter } from "./segmenter";
-import { encodeWav } from "./wav";
+import { microphoneError } from "@/utils/microphone";
+import { Segmenter } from "@/lib/segmenter";
+import { encodeWav } from "@/helpers/wav";
 
 // Runs in the audio thread; only groups samples and hands them over.
 const WORKLET = `

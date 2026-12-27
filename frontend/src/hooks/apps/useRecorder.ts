@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { microphoneError } from "./microphone";
+import { microphoneError } from "@/utils/microphone";
 
 interface Options {
   maxSeconds: number;

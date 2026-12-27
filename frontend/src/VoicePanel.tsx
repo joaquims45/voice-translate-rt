@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
-import { createVoice, deleteVoice } from "./api";
-import { formatClock, toVoiceName } from "./format";
-import { useRecorder } from "./useRecorder";
+import { createVoice, deleteVoice } from "@/services/api";
+import { formatClock, toVoiceName } from "@/helpers/format";
+import { useRecorder } from "@/hooks/apps/useRecorder";
 
 const SAMPLE_SECONDS = 30;
 

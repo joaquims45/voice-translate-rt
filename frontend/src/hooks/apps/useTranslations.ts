@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { NoSpeechError, streamTranslation } from "./api";
-import { Player } from "./player";
-import { joinWavs } from "./wav";
+import { NoSpeechError, streamTranslation } from "@/services/api";
+import { Player } from "@/lib/player";
+import { joinWavs } from "@/helpers/wav";
 
 const PAUSE_SECONDS = 0.15;
 

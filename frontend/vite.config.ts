@@ -6,6 +6,7 @@ const v1 = (path: string) => path.replace(/^\/api/, "/v1");
 // Same routes as nginx.conf, for `npm run dev`.
 export default defineConfig({
   plugins: [react()],
+  resolve: { tsconfigPaths: true },
   server: {
     proxy: {
       "/api/health": {

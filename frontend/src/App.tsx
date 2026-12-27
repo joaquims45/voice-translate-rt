@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { isReady, listVoices } from "./api";
-import { formatClock, formatSeconds } from "./format";
-import { useConversation } from "./useConversation";
-import { useRecorder } from "./useRecorder";
-import { useTranslations } from "./useTranslations";
+import { isReady, listVoices } from "@/services/api";
+import { formatClock, formatSeconds } from "@/helpers/format";
+import { useConversation } from "@/hooks/apps/useConversation";
+import { useRecorder } from "@/hooks/apps/useRecorder";
+import { useTranslations } from "@/hooks/apps/useTranslations";
 import { VoicePanel } from "./VoicePanel";
 
 const MAX_SECONDS = 60;

@@ -1,4 +1,4 @@
-import { readLines } from "./lines";
+import { readLines } from "@/helpers/lines";
 
 export type TranslationEvent =
   | { type: "transcription" | "translation"; seconds: number; text: string }
