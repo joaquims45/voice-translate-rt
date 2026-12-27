@@ -63,15 +63,20 @@ def create_app(engine=None, settings: Settings | None = None) -> FastAPI:
         file: Annotated[UploadFile, File()],
         language: Annotated[Literal["es", "en"], Form()] = "es",
         words: Annotated[
-            bool, Form(description="Add the time of each word; ignores the glossary")
+            bool, Form(description="Add the time of each word")
         ] = False,
+        # When checking generated speech, hints would hide its mistakes.
+        glossary: Annotated[
+            bool | None, Form(description="By default, only used without `words`")
+        ] = None,
     ) -> Transcription:
         if not engine.ready:
             raise HTTPException(503, f"Model is not ready (status: {engine.status})")
         if file.size > MAX_UPLOAD_BYTES:
             raise HTTPException(413, "Audio file is larger than 25 MB")
         try:
-            return engine.transcribe(file.file, language, words)
+            use_glossary = not words if glossary is None else glossary
+            return engine.transcribe(file.file, language, words, use_glossary)
         except InvalidAudioError:
             raise HTTPException(422, "The file is not a usable audio file") from None
 

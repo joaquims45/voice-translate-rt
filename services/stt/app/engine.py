@@ -111,7 +111,11 @@ class WhisperEngine:
             logger.exception("Could not load the model")
 
     def transcribe(
-        self, audio: BinaryIO, language: str, words: bool = False
+        self,
+        audio: BinaryIO,
+        language: str,
+        words: bool = False,
+        use_glossary: bool = True,
     ) -> Transcription:
         from faster_whisper.audio import decode_audio
 
@@ -142,10 +146,11 @@ class WhisperEngine:
                 vad_parameters={"min_silence_duration_ms": 500, "speech_pad_ms": 200},
                 condition_on_previous_text=False,
                 # Read every time so edits apply without a restart.
-                # When checking generated speech, hints would hide its mistakes.
-                initial_prompt=None
-                if words
-                else build_prompt(load_glossary(self.settings.glossary), language),
+                initial_prompt=build_prompt(
+                    load_glossary(self.settings.glossary), language
+                )
+                if use_glossary
+                else None,
                 word_timestamps=words,
             )
             kept = [s for s in raw_segments if not INVENTED.search(s.text)]

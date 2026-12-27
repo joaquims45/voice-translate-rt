@@ -28,9 +28,9 @@ class FakeEngine:
     def load(self):
         pass
 
-    def transcribe(self, audio, language, words):
+    def transcribe(self, audio, language, words, use_glossary):
         content = audio.read()
-        self.calls.append((content, language, words))
+        self.calls.append((content, language, words, use_glossary))
         if content == b"broken":
             raise InvalidAudioError
         return Transcription(
@@ -77,11 +77,13 @@ def test_transcribe_defaults_to_spanish(client, engine):
         "audio_seconds": 1.0,
         "processing_seconds": 0.1,
     }
-    assert engine.calls == [(b"audio", "es", False)]
+    assert engine.calls == [(b"audio", "es", False, True)]
 
 
-def test_transcribe_with_words(client):
+def test_transcribe_with_words(client, engine):
     response = post(client, language="en", words="true")
+    post(client, language="en", words="true", glossary="true")
+    assert [call[3] for call in engine.calls] == [False, True]
     assert response.json()["words"] == [{"start": 0.1, "end": 0.9, "text": "Hola."}]
 
 
