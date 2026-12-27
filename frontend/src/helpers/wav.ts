@@ -1,5 +1,22 @@
 const HEADER_BYTES = 44;
 
+const TARGET_LEVEL = 0.1;
+const MAX_GAIN = 20;
+
+/** Raise the volume of quiet speech, which the recognizer would discard. */
+export function raiseVolume(samples: Float32Array): Float32Array {
+  let power = 0;
+  let peak = 0;
+  for (const sample of samples) {
+    power += sample * sample;
+    peak = Math.max(peak, Math.abs(sample));
+  }
+  if (peak === 0) return samples;
+  const level = Math.sqrt(power / samples.length);
+  const gain = Math.min(MAX_GAIN, TARGET_LEVEL / level, 0.95 / peak);
+  return gain > 1 ? samples.map((sample) => sample * gain) : samples;
+}
+
 /** Build a mono 16-bit WAV file. */
 export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
   const pcm = new Int16Array(samples.length);
