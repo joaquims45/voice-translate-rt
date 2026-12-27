@@ -2,12 +2,13 @@
 
 Traducción de voz del español al inglés conservando la voz de quien habla, con modelos locales.
 
-Recibe una grabación en español y devuelve el audio en inglés, por turnos. Se usa desde el navegador, en `http://localhost:3100`, y por detrás hay cuatro APIs:
+Recibe una grabación en español y devuelve el audio en inglés, por turnos. También muestra subtítulos en español de reuniones en inglés, con quién dijo cada cosa. Se usa desde el navegador, en `http://localhost:3100`, y por detrás hay cinco APIs:
 
-- **Pipeline** (puerto 8003): coordina a los otros tres. Es el que usa la aplicación web.
+- **Pipeline** (puerto 8003): coordina a los demás. Es el que usa la aplicación web.
 - **TTS** (puerto 8000): genera voz en inglés o español a partir de un texto y una muestra de voz, con [Chatterbox Multilingual V3](https://github.com/resemble-ai/chatterbox).
 - **STT** (puerto 8001): transcribe audio en español o inglés, con [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper).
-- **Traducción** (puerto 8002): traduce texto del español al inglés con el LLM local [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), que corre en un contenedor aparte (`llm`). Si falla, usa [OPUS-MT](https://huggingface.co/Helsinki-NLP/opus-mt-es-en) en CPU.
+- **Traducción** (puerto 8002): traduce texto del español al inglés, y del inglés al español, con el LLM local [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), que corre en un contenedor aparte (`llm`). Si falla, usa [OPUS-MT](https://huggingface.co/Helsinki-NLP/opus-mt-es-en) en CPU.
+- **Hablantes** (puerto 8004): separa las voces de una reunión, en CPU, con [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
 
 El plan completo está en [AGENTS.md](AGENTS.md).
 
@@ -34,7 +35,19 @@ El primer inicio descarga unos 7,5 GB de modelos, que quedan guardados en volúm
 
 Con el **modo conversación** no hace falta tocar el botón en cada frase: la aplicación traduce cada vez que hacés una pausa. Activá **Uso auriculares** solo si los tenés puestos; así podés seguir hablando mientras suena la traducción. Sin auriculares, el micrófono se ignora en ese momento para no traducir su propio audio.
 
-Las otras secciones:
+### Reuniones en inglés
+
+1. En **Reuniones**, tocá **Empezar subtítulos** y elegí qué escuchar:
+   - **Meet o Slack en el navegador:** la pestaña de la reunión, con la opción de compartir su audio activada.
+   - **Teams o Slack de escritorio:** la ventana, con su audio. Si el navegador no lo ofrece, elegí la pantalla completa y activá el audio del sistema; en ese caso también se traduce cualquier otro sonido de la PC.
+2. Tocá **Subtítulos flotantes** para verlos en una ventana chica encima de la reunión.
+3. Tocá **Persona 1**, **Persona 2**... para ponerles nombre. Si alguien aparece dos veces, usá el mismo nombre y se unen.
+
+Funciona en Chrome y Edge. Usá auriculares si activás **Incluir lo que digo yo en inglés**; si no, el micrófono también escucha a los demás. Las frases muy cortas pueden quedar **Sin identificar** y, cuando varias personas hablan a la vez, puede equivocarse de persona.
+
+El audio no sale de tu PC ni se guarda; el texto queda en el navegador hasta que lo borres. Avisá a los participantes antes de transcribir: en algunos lugares es obligatorio.
+
+### Otras secciones
 
 - **Historial:** los textos y audios de tus traducciones. Se guardan solo en ese navegador; si borrás sus datos, se pierden. Se puede desactivar en Ajustes.
 - **Voces:** escuchar, elegir y borrar voces. Las muestras se guardan en `voices/`.
@@ -113,7 +126,7 @@ Sin `--samples`, usa frases sintéticas generadas por el servicio TTS.
 
 ## API de traducción
 
-La documentación interactiva está en `http://localhost:8002/docs`. Recibe hasta 5000 caracteres:
+La documentación interactiva está en `http://localhost:8002/docs`. Recibe hasta 5000 caracteres. Traduce del español al inglés; con `source = "en"`, al revés:
 
 ```powershell
 $body = @{ text = "Hola, mañana revisamos el pull request." } | ConvertTo-Json
@@ -124,6 +137,7 @@ El campo `engine` indica quién tradujo: `llm` u `opus` (el respaldo, menos prec
 
 ```powershell
 docker compose exec translate python scripts/evaluate.py
+docker compose exec translate python scripts/evaluate.py --source en
 ```
 
 Los servicios no tienen autenticación y solo aceptan conexiones desde esta PC.
@@ -137,5 +151,6 @@ docker compose run --rm --build tts-test
 docker compose run --rm --build stt-test
 docker compose run --rm --build translate-test
 docker compose run --rm --build pipeline-test
+docker compose run --rm --build speakers-test
 docker compose build web
 ```

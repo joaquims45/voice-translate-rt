@@ -4,17 +4,18 @@ Guía para agentes y personas que trabajen en este repositorio.
 
 ## Objetivo
 
-Voice Translate in Real Time traduce voz del español al inglés conservando la voz de quien habla. Todo corre localmente, sin APIs pagas ni créditos externos.
+Voice Translate in Real Time traduce voz del español al inglés conservando la voz de quien habla, y muestra subtítulos en español de reuniones en inglés. Todo corre localmente, sin APIs pagas ni créditos externos.
 
 ```
 Micrófono → STT (es) → Traducción es→en → TTS con voz clonada (en) → Audio
+Reunión → STT (en) + quién habla → Traducción en→es → Subtítulos
 ```
 
 Equipo de referencia: RTX 3060 de 12 GB, 32 GB de RAM, i7-12700KF, Windows 11 con Docker Desktop (WSL 2). Los modelos de todo el pipeline tienen que convivir en esos 12 GB de VRAM.
 
 ## Estado
 
-La aplicación web permite grabar, clonar una voz y traducir por turnos o en modo conversación (fase 6). La clonación se validó con una voz real. Queda pendiente evaluar con grabaciones reales la pronunciación del inglés y el reconocimiento de voz.
+La aplicación web permite grabar, clonar una voz y traducir por turnos o en modo conversación (fase 6), y subtitular reuniones (fase 7). La clonación se validó con una voz real. Queda pendiente evaluar con grabaciones reales la pronunciación del inglés y el reconocimiento de voz.
 
 Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el modelo: entre 4,3 y 5,5 s para generar frases de 6,6 a 8,8 s (RTF de 0,63 a 0,67) y 3,5 GB de VRAM reservada como máximo. El audio se entrega completo, sin streaming.
 
@@ -28,12 +29,14 @@ Medición del 2026-12-26 en el equipo de referencia, con la voz incluida en el m
 | `services/stt/app/` | API de reconocimiento de voz con Faster-Whisper, con la misma división |
 | `services/stt/scripts/compare_models.py` | Compara modelos de Whisper por errores y velocidad |
 | `services/stt/tests/` | Tests de la API con un motor falso, sin GPU |
-| `services/translate/app/` | API de traducción es→en con un LLM local y OPUS-MT de respaldo |
-| `services/translate/scripts/evaluate.py` | Traduce 29 frases fijas y controla los términos técnicos |
+| `services/translate/app/` | API de traducción es→en y en→es con un LLM local y OPUS-MT de respaldo |
+| `services/translate/scripts/evaluate.py` | Traduce frases fijas (29 es→en, 24 en→es) y controla los términos técnicos |
 | `services/translate/tests/` | Tests de la API con un motor falso, sin modelo |
-| `services/pipeline/app/` | Coordina los tres servicios: audio en español → audio en inglés |
+| `services/pipeline/app/` | Coordina los servicios: audio en español → audio en inglés, y reunión en inglés → texto en español por persona (`meeting.py`) |
 | `services/pipeline/scripts/translate_file.py` | Traduce una grabación y muestra el tiempo de cada etapa |
 | `services/pipeline/tests/` | Tests con servicios simulados |
+| `services/speakers/app/` | API que indica quién habla en cada momento, en CPU |
+| `services/speakers/tests/` | Tests de la API con un motor falso, sin modelos |
 | `frontend/` | Aplicación React (Vite, TypeScript), servida por nginx, que también redirige `/api` |
 | `config/glossary.txt` | Términos técnicos que Whisper debe reconocer. También se edita desde Ajustes |
 | `voices/` | Muestras de voz (ignoradas por git) |
@@ -50,10 +53,12 @@ docker compose run --rm --build tts-test                         # tests de TTS
 docker compose run --rm --build stt-test                         # tests de STT
 docker compose run --rm --build translate-test                   # tests de traducción
 docker compose run --rm --build pipeline-test                    # tests del pipeline
+docker compose run --rm --build speakers-test                    # tests de hablantes
 docker compose build web                                         # compila el frontend y corre sus tests
 docker compose exec tts python scripts/benchmark.py --voice mi_voz
 docker compose exec stt python scripts/compare_models.py
 docker compose exec translate python scripts/evaluate.py
+docker compose exec translate python scripts/evaluate.py --source en
 docker compose exec pipeline python scripts/translate_file.py /data/voices/mi_voz.wav --voice mi_voz
 docker compose down                                              # detener
 ```
@@ -127,7 +132,6 @@ La generación de voz ocupa entre el 70 % y el 90 % del tiempo: es la etapa que 
 ### Fase 5: frontend
 - [x] Aplicación React: grabar, ver transcripción y traducción, reproducir el resultado
 - [x] Alta y borrado de muestras de voz, con consentimiento explícito
-
 - [x] Rediseño: secciones Traducir, Historial, Voces y Ajustes, reproductor fijo y aplicación instalable
 - [x] Historial de textos y audios en el navegador
 - [x] Glosario editable desde Ajustes
@@ -153,6 +157,28 @@ La mejora aparece cuando hay más de una oración; con una sola no hay diferenci
 
 **Criterio de salida:** se puede mantener una conversación con la latencia objetivo.
 
+### Fase 7: reuniones
+- [x] Subtítulos en español de una reunión en inglés, desde una pestaña, una ventana o la pantalla
+- [x] Identificar a cada persona por su voz, con nombres editables
+- [x] Ventana flotante, y reuniones guardadas como texto en el navegador
+- [ ] Probar en reuniones reales de Meet y de Teams de escritorio
+- [ ] Mejorar la identificación cuando hablan varios a la vez
+- [ ] Evaluar una extensión de Chrome que tome los nombres reales de Meet
+- [ ] Evaluar el camino inverso: hablar en español y que la reunión escuche la voz en inglés, con un micrófono virtual
+
+Medición del 2026-12-27 con tres reuniones grabadas del corpus AMI, cinco minutos de cada una:
+
+| Qué se midió | Resultado |
+| --- | --- |
+| Voz atribuida a la persona correcta, sin contar cuando hablan varios a la vez | 94,5 % |
+| Cantidad de personas detectadas | Correcta en las tres (4, 4 y 2) |
+| Tiempo para procesar 10 s de audio | 1 a 1,4 s |
+| Términos conservados en→es | 48 de 48 |
+
+A ese tiempo se suma lo que dura la frase, de hasta 8 s. Solo se probó con una página que simula Meet: falta confirmarlo con reuniones reales.
+
+**Criterio de salida:** se puede seguir una reunión real leyendo los subtítulos, y los nombres coinciden con quien habla.
+
 ## Modelos y licencias
 
 El proyecto puede llegar a ser un producto comercial: verificá la licencia de los **pesos**, no solo la del código, antes de incorporar un modelo.
@@ -165,12 +191,21 @@ El proyecto puede llegar a ser un producto comercial: verificá la licencia de l
 | F5-TTS | TTS | Pesos CC-BY-NC | Descartado |
 | Faster-Whisper (`small`, `large-v3-turbo`) | STT | MIT | En uso |
 | Qwen3-4B-Instruct-2507 | Traducción | Apache-2.0 | En uso |
-| opus-mt-es-en | Traducción | Apache-2.0 | En uso como respaldo |
+| opus-mt-es-en, opus-mt-en-es | Traducción | Apache-2.0 | En uso como respaldo |
+| pyannote segmentation-3.0 | Hablantes | MIT | En uso |
+| WeSpeaker CAM++ (VoxCeleb) | Hablantes | CC-BY-4.0 según una copia de terceros, sin confirmar en la página oficial | En uso; confirmar antes de vender |
 
 Sobre Whisper:
 - Inventa frases como "Gracias por ver el video" cuando una ventana de 30 segundos tiene casi solo silencio. Con la configuración por defecto pasó en 2 de 18 audios de prueba; con la de `engine.py`, en ninguno. No la cambies sin repetir esa prueba con audios de alrededor de 30 segundos.
 - Tampoco contesta "nada" si recibe ruido o respiración: inventa. Por eso `engine.py` exige 0,25 s de voz clara antes de llamarlo y descarta las frases típicas de subtítulos.
 - El glosario va dentro de una frase en español. Como lista suelta de términos en inglés (`hotwords`), hacía que el español poco claro se transcribiera en inglés: "Soy desarrollador fullstack" → "So it is a roll out of full stack". Con ruido moderado, el cambio bajó los errores de 6 a 2 en 60 palabras. Con ruido fuerte sigue fallando (21 de 60).
+
+Sobre las reuniones:
+- `speakers` no guarda nada: devuelve un vector por voz y el navegador reconoce a cada persona entre frases (`lib/speakerBook.ts`). Se olvida al terminar la reunión.
+- Los umbrales de `speakerBook.ts` y de `MEETING_SEGMENTER` se ajustaron con las grabaciones de AMI. Repetí la medición si los cambiás.
+- El audio de una reunión puede ser bajo: con el umbral de volumen del micrófono se perdía el 36 % de la voz. Por eso usa uno menor y sube el volumen de las frases débiles.
+- Al traducir al español, pedir voseo o "tú" hacía que el LLM inventara o invirtiera quién hace qué. El pedido usa español latinoamericano neutro.
+- Si `speakers` no responde, los subtítulos siguen sin nombres.
 
 Sobre Chatterbox:
 - Se instala desde un commit fijo de GitHub. La versión 0.1.7 de PyPI no admite V3.
@@ -192,9 +227,9 @@ Sobre Chatterbox:
 | `pages/` | Una pantalla por sección, con carga diferida desde `AppRoutes.tsx` |
 | `modules/` | Partes propias de una sección |
 | `components/` | Componentes compartidos |
-| `context/` | Ajustes y avisos (`index.tsx`) y sesión de traducción (`session.tsx`) |
+| `context/` | Ajustes y avisos (`index.tsx`), sesión de traducción (`session.tsx`) y reunión en curso (`meeting.tsx`) |
 | `hooks/api/`, `hooks/apps/` | Hooks que consultan servicios, y hooks de la aplicación |
-| `lib/` | Clases sin React: `Segmenter`, `Player`, `Playback`, `LevelMeter` |
+| `lib/` | Clases sin React: `Segmenter`, `Player`, `Playback`, `LevelMeter`, `SpeakerBook`, y la captura de frases |
 | `services/` | API, historial (IndexedDB), ajustes (`localStorage`) y reproductor compartido |
 | `helpers/`, `utils/` | Funciones puras, y funciones que usan el navegador |
 | `styles/`, `routes/`, `constants/`, `types/` | Tema, secciones del menú, constantes y tipos |
@@ -202,6 +237,8 @@ Sobre Chatterbox:
 - Cada componente es una carpeta con `index.tsx` y, si hacen falta, `styled.ts` (Emotion) y `types.ts`. Los imports usan `@/` y los tests van junto a lo que prueban.
 - Los colores son variables de `styles/theme/colors.css`. El degradado se reserva para el micrófono, el progreso y la acción principal.
 - La sesión de traducción vive por encima de las rutas: cambiar de sección no debe cortar la conversación ni el audio.
+- La reunión en curso también vive por encima de las rutas y bloquea Traducir mientras dura.
+- Los subtítulos flotantes usan Document Picture-in-Picture, que tiene su propio documento: los estilos de Emotion van en una caché aparte.
 - Todo audio se reproduce con `services/playback.ts`, nunca con un `<audio>` suelto: así el micrófono se ignora mientras suena.
 - La PWA guarda solo la interfaz, nunca `/api`, y pide permiso para actualizarse.
 - El puerto es 3100 porque 3000 es el habitual de otros proyectos, y una PWA instalada ahí interceptaría sus páginas.
