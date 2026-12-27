@@ -131,6 +131,27 @@ services:
       start_period: 20m
     restart: unless-stopped
 
+  speakers:
+    build:
+      context: ./services/speakers
+      target: runtime
+    image: voice-translate-rt-speakers
+    ports:
+      - "127.0.0.1:${SPEAKERS_PORT:-8004}:8000"
+    environment:
+      SPEAKERS_THREADS: ${SPEAKERS_THREADS:-4}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
   pipeline:
     build:
       context: ./services/pipeline
@@ -141,9 +162,10 @@ services:
     volumes:
       - ./voices:/data/voices:ro
       - ./outputs:/data/outputs
-    depends_on: [stt, translate, tts]
+    depends_on: [stt, translate, tts, speakers]
     healthcheck:
-      # Healthy only when the three services it uses are ready.
+      # Healthy only when speech can be translated. Without "speakers", meetings
+      # still work, but nobody is identified.
       test:
         - CMD
         - python
@@ -184,6 +206,13 @@ services:
       context: ./services/translate
       target: test
     image: voice-translate-rt-translate-test
+
+  speakers-test:
+    profiles: [test]
+    build:
+      context: ./services/speakers
+      target: test
+    image: voice-translate-rt-speakers-test
 
   pipeline-test:
     profiles: [test]
