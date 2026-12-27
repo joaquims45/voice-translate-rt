@@ -96,6 +96,26 @@ export async function saveGlossary(terms: string[]): Promise<string[]> {
   return ((await response.json()) as { terms: string[] }).terms;
 }
 
+export interface MeetingPhrase {
+  segments: {
+    start: number;
+    /** Position in `speakers`, which only lasts for this phrase. */
+    speaker: number | null;
+    source_text: string;
+    translated_text: string;
+  }[];
+  speakers: { embedding: number[]; seconds: number }[];
+}
+
+/** Translate a phrase in English. `identify` tells apart who said each part. */
+export async function translateMeeting(audio: Blob, identify: boolean): Promise<MeetingPhrase> {
+  const form = new FormData();
+  form.append("file", audio, "phrase.wav");
+  form.append("identify", String(identify));
+  const response = await request("/api/meeting-translate", { method: "POST", body: form });
+  return (await response.json()) as MeetingPhrase;
+}
+
 export async function streamTranslation(
   audio: Blob,
   voice: string,

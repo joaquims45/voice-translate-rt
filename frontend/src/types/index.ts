@@ -30,6 +30,33 @@ export interface Settings {
   microphone: string;
   saveHistory: boolean;
   volume: number;
+  /** In meetings, whether to transcribe the user too. */
+  meetingMicrophone: boolean;
+}
+
+/** The user, in a meeting. Everybody else is numbered from 1. */
+export const ME = 0;
+
+export interface Person {
+  id: number;
+  name: string;
+}
+
+export interface MeetingLine {
+  id: string;
+  /** When it was said. */
+  at: number;
+  /** Null if the voice could not be recognised. */
+  person: number | null;
+  source: string;
+  target: string;
+}
+
+export interface Meeting {
+  id: string;
+  startedAt: number;
+  people: Person[];
+  lines: MeetingLine[];
 }
 
 /** What the player shows about an audio. */

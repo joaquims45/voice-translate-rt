@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: Settings = {
   microphone: "",
   saveHistory: true,
   volume: 1,
+  meetingMicrophone: false,
 };
 
 const oneOf =
@@ -25,6 +26,7 @@ const VALID: Record<keyof Settings, (value: unknown) => boolean> = {
   pause: oneOf("short", "normal", "long"),
   microphone: isString,
   saveHistory: isBoolean,
+  meetingMicrophone: isBoolean,
   volume: (value) => typeof value === "number" && value >= 0 && value <= 1,
 };
 

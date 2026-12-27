@@ -47,6 +47,7 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api/, ""),
       },
       "/api/speech-translate": { target: "http://127.0.0.1:8003", rewrite: v1 },
+      "/api/meeting-translate": { target: "http://127.0.0.1:8003", rewrite: v1 },
       "/api/glossary": { target: "http://127.0.0.1:8001", rewrite: v1 },
       "/api/voices": { target: "http://127.0.0.1:8000", rewrite: v1 },
     },

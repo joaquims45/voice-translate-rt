@@ -15,7 +15,7 @@ const Layout: FC<PropsWithChildren> = ({ children }) => {
   const main = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const section = SECTIONS.find(({ path }) => path === pathname);
+    const section = SECTIONS.find(({ path }) => path === `/${pathname.split("/")[1]}`);
     document.title = section ? `${section.label} · ${APP_NAME}` : APP_NAME;
     main.current?.scrollTo(0, 0);
   }, [pathname]);

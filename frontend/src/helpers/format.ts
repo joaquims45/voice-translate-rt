@@ -39,3 +39,7 @@ export function toTrack({ id, voice, target }: Pick<Turn, "id" | "voice" | "targ
 export function formatTime(date: number): string {
   return new Date(date).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
 }
+
+export function formatDate(date: number): string {
+  return new Date(date).toLocaleString("es", { dateStyle: "long", timeStyle: "short" });
+}

@@ -5,6 +5,7 @@ import Steps from "@/components/Steps";
 import Waveform from "@/components/Waveform";
 import { MAX_SECONDS } from "@/constants";
 import { useAppContext } from "@/context";
+import { useMeetingContext } from "@/context/meeting";
 import { useSession } from "@/context/session";
 import { formatClock } from "@/helpers/format";
 import {
@@ -22,6 +23,7 @@ import type { TalkPanelProps } from "./types";
 const TalkPanel: FC<TalkPanelProps> = ({ compact }) => {
   const { settings, ready } = useAppContext();
   const { active, blocked, pending, seconds, step, level, toggle, translateFile } = useSession();
+  const { active: inMeeting } = useMeetingContext();
   const conversation = settings.mode === "conversation";
 
   const idle = !active && !blocked;
@@ -31,6 +33,7 @@ const TalkPanel: FC<TalkPanelProps> = ({ compact }) => {
   if (seconds !== null) status = "Escuchando. Tocá de nuevo para traducir";
   else if (active) status = "Hablá cuando quieras. Se traduce en cada pausa";
   else if (!ready) status = "Cargando los modelos. La primera vez puede tardar varios minutos";
+  else if (inMeeting) status = "Hay una reunión en curso. Detenela para traducir tu voz";
   else if (pending > 0) status = "Traduciendo lo que dijiste";
 
   const mic = (

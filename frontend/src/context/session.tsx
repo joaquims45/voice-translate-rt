@@ -10,6 +10,7 @@ import { addEntry } from "@/services/historyDb";
 import { playback } from "@/services/playback";
 import type { Turn } from "@/types";
 import { useAppContext } from ".";
+import { useMeetingContext } from "./meeting";
 
 interface SessionValue {
   turns: Turn[];
@@ -36,6 +37,7 @@ const SessionContext = createContext<SessionValue | null>(null);
 export const SessionProvider: FC<PropsWithChildren> = ({ children }) => {
   const { settings, ready, notify, dismiss } = useAppContext();
   const { voice, microphone } = settings;
+  const { active: inMeeting } = useMeetingContext();
 
   const { turns, pending, stage, translate, retry } = useTranslations({
     onError: notify,
@@ -67,7 +69,8 @@ export const SessionProvider: FC<PropsWithChildren> = ({ children }) => {
   const sounding = usePlayback((state) => state.kind === "live" && state.playing);
 
   const active = recorder.recording || conversation.listening;
-  const blocked = !ready || (pending > 0 && !active);
+  // A meeting needs the same models, and would hear the translation.
+  const blocked = !ready || inMeeting || (pending > 0 && !active);
 
   const toggle = () => {
     if (blocked) return;

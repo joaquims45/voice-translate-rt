@@ -14,5 +14,14 @@
   --on-gradient: #230d04;
   --danger: #ff9382;
   --ok: #7dd8a3;
+  /* One for each person in a meeting. */
+  --person-0: #ffb347;
+  --person-1: #7cc4ff;
+  --person-2: #8fe3a8;
+  --person-3: #f6a5e0;
+  --person-4: #c3b1ff;
+  --person-5: #f3dd6d;
+  --person-6: #6fe0d8;
+  --person-7: #ff9e8a;
   --shadow: 0 16px 48px rgb(0 0 0 / 0.55);
 }

@@ -17,7 +17,7 @@ const Navigation: FC = () => {
       <Links>
         {SECTIONS.map(({ path, label, icon: Icon }) => (
           <li key={path}>
-            <Item to={path} end>
+            <Item to={path} end={path === "/"}>
               <Icon size={20} aria-hidden="true" />
               {label}
             </Item>
