@@ -28,6 +28,12 @@ export function joinWavs(wavs: Uint8Array<ArrayBuffer>[], pauseSeconds: number):
   return new Blob([header(length, sampleRate), ...parts], { type: "audio/wav" });
 }
 
+/** Length of WAV files joined with that pause in between. */
+export function joinedSeconds(wavs: Uint8Array<ArrayBuffer>[], pauseSeconds: number): number {
+  const seconds = wavs.map(readWav).map(({ data, rate }) => data.length / 2 / rate);
+  return seconds.reduce((sum, s) => sum + s, 0) + pauseSeconds * Math.max(0, wavs.length - 1);
+}
+
 function readWav(wav: Uint8Array<ArrayBuffer>) {
   const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
   const rate = view.getUint32(24, true);

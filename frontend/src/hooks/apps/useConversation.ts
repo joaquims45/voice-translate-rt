@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { microphoneError } from "@/utils/microphone";
-import { Segmenter } from "@/lib/segmenter";
 import { encodeWav } from "@/helpers/wav";
+import { LevelMeter } from "@/lib/levelMeter";
+import { Segmenter, type SEGMENTER_DEFAULTS } from "@/lib/segmenter";
+import { microphoneError, MISSING_MICROPHONE, openMicrophone } from "@/utils/microphone";
 
 // Runs in the audio thread; only groups samples and hands them over.
 const WORKLET = `
@@ -24,6 +25,8 @@ registerProcessor("capture", class extends AudioWorkletProcessor {
 });`;
 
 interface Options {
+  microphone: string;
+  segmenter: Partial<typeof SEGMENTER_DEFAULTS>;
   onPhrase: (audio: Blob) => void;
   onError: (message: string) => void;
   /** While true, the microphone is ignored. */
@@ -34,6 +37,7 @@ interface Options {
 export function useConversation(options: Options) {
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [meter] = useState(() => new LevelMeter());
   const callbacks = useRef(options);
   const session = useRef<{ close: (deliver: boolean) => void } | null>(null);
   const starting = useRef(false);
@@ -49,21 +53,28 @@ export function useConversation(options: Options) {
     let stream: MediaStream | undefined;
     let context: AudioContext | undefined;
     const release = () => {
+      meter.disconnect();
       stream?.getTracks().forEach((track) => track.stop());
       void context?.close();
     };
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+      const opened = await openMicrophone(callbacks.current.microphone, {
+        echoCancellation: true,
+        noiseSuppression: true,
+        channelCount: 1,
       });
+      stream = opened.stream;
       context = new AudioContext();
       const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
       await context.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
       if (!mounted.current) return release();
+      if (opened.missing) callbacks.current.onError(MISSING_MICROPHONE);
 
       const rate = context.sampleRate;
-      const segmenter = new Segmenter(rate, (samples) =>
-        callbacks.current.onPhrase(encodeWav(samples, rate)),
+      const segmenter = new Segmenter(
+        rate,
+        (samples) => callbacks.current.onPhrase(encodeWav(samples, rate)),
+        callbacks.current.segmenter,
       );
       const capture = new AudioWorkletNode(context, "capture", { numberOfOutputs: 0 });
       capture.port.onmessage = (event: MessageEvent<Float32Array>) => {
@@ -72,6 +83,7 @@ export function useConversation(options: Options) {
         setSpeaking(segmenter.speaking);
       };
       context.createMediaStreamSource(stream).connect(capture);
+      meter.connect(context, stream);
 
       session.current = {
         close(deliver) {
@@ -88,7 +100,7 @@ export function useConversation(options: Options) {
     } finally {
       starting.current = false;
     }
-  }, []);
+  }, [meter]);
 
   const stop = useCallback(() => {
     session.current?.close(true);
@@ -104,5 +116,5 @@ export function useConversation(options: Options) {
     };
   }, []);
 
-  return { listening, speaking, start, stop };
+  return { listening, speaking, meter, start, stop };
 }

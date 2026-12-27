@@ -1,77 +1,114 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { PAUSE_SECONDS } from "@/constants";
+import { toTrack } from "@/helpers/format";
+import { joinedSeconds, joinWavs } from "@/helpers/wav";
 import { NoSpeechError, streamTranslation } from "@/services/api";
-import { Player } from "@/lib/player";
-import { joinWavs } from "@/helpers/wav";
+import { playback } from "@/services/playback";
+import type { Stage, Turn } from "@/types";
 
-const PAUSE_SECONDS = 0.15;
-
-export interface Turn {
-  id: number;
-  voice: string;
-  source: string;
-  target: string;
-  /** Seconds from sending the audio until the first sound was ready. */
-  firstAudio?: number;
-  audioUrl?: string;
-  error?: string;
+interface Options {
+  onError: (message: string) => void;
+  onFinished: (turn: Turn) => void;
 }
 
 /** Translates audio in order, one at a time, playing each sentence when ready. */
-export function useTranslations(onError: (message: string) => void) {
+export function useTranslations(options: Options) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [pending, setPending] = useState(0);
-  const [player] = useState(() => new Player());
+  const [stage, setStage] = useState<Stage | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
-  const nextId = useRef(0);
-  const reportError = useRef(onError);
+  const callbacks = useRef(options);
 
   useEffect(() => {
-    reportError.current = onError;
+    callbacks.current = options;
   });
-  useEffect(() => () => player.stop(), [player]);
 
   const run = useCallback(
-    async (audio: Blob, voice: string, ignoreSilence: boolean) => {
-      const id = nextId.current++;
+    async (first: Turn, request: Blob, ticket: number, ignoreSilence: boolean) => {
       const wavs: Uint8Array<ArrayBuffer>[] = [];
-      const update = (changes: Partial<Turn>) =>
-        setTurns((all) => all.map((t) => (t.id === id ? { ...t, ...changes } : t)));
-      let shown = false;
+      let turn = first;
+      /** Shows the turn if it was not there yet. */
+      const update = (changes: Partial<Turn>) => {
+        const next = { ...turn, ...changes };
+        turn = next;
+        setTurns((all) =>
+          all.some((t) => t.id === next.id)
+            ? all.map((t) => (t.id === next.id ? next : t))
+            : [...all, next],
+        );
+      };
+
+      setStage("transcribing");
+      let error: unknown;
       try {
-        await streamTranslation(audio, voice, (event) => {
+        await streamTranslation(request, turn.voice, (event) => {
           if (event.type === "transcription") {
-            shown = true;
-            setTurns((all) => [{ id, voice, source: event.text, target: "" }, ...all]);
+            update({ source: event.text });
+            setStage("translating");
           } else if (event.type === "translation") {
             update({ target: event.text });
+            setStage("generating");
           } else if (event.type === "audio") {
             if (wavs.length === 0) update({ firstAudio: event.seconds });
             wavs.push(event.wav);
-            player.add(event.wav);
+            playback.addLive(ticket, toTrack(turn), event.wav);
           }
         });
       } catch (e) {
-        const { message } = e as Error;
-        if (shown) update({ error: message });
-        else if (!(ignoreSilence && e instanceof NoSpeechError)) reportError.current(message);
+        error = e;
+      }
+      setStage(null);
+
+      if (error instanceof NoSpeechError) {
+        if (!ignoreSilence) callbacks.current.onError(error.message);
+      } else if (error) {
+        update({ error: (error as Error).message, request });
       }
       if (wavs.length > 0) {
-        update({ audioUrl: URL.createObjectURL(joinWavs(wavs, PAUSE_SECONDS)) });
+        update({
+          audio: joinWavs(wavs, PAUSE_SECONDS),
+          duration: joinedSeconds(wavs, PAUSE_SECONDS),
+        });
       }
+      playback.endLive(ticket, toTrack(turn), turn.audio);
+      if (!error) callbacks.current.onFinished(turn);
     },
-    [player],
+    [],
   );
 
-  const translate = useCallback(
-    (audio: Blob, voice: string, ignoreSilence = false) => {
+  const enqueue = useCallback(
+    (turn: Turn, request: Blob, ignoreSilence: boolean) => {
+      const ticket = playback.ticket();
       setPending((n) => n + 1);
       queue.current = queue.current
-        .then(() => run(audio, voice, ignoreSilence))
+        .then(() => run(turn, request, ticket, ignoreSilence))
+        // One failure must not block the phrases that come after it.
+        .catch(() => callbacks.current.onError("No se pudo completar la traducción."))
         .finally(() => setPending((n) => n - 1));
     },
     [run],
   );
 
-  return { turns, pending, player, translate };
+  const translate = useCallback(
+    (audio: Blob, voice: string, ignoreSilence = false) => {
+      const id = crypto.randomUUID();
+      const turn = { id, createdAt: Date.now(), voice, source: "", target: "" };
+      enqueue(turn, audio, ignoreSilence);
+    },
+    [enqueue],
+  );
+
+  const retry = useCallback(
+    (failed: Turn) => {
+      if (!failed.request) return;
+      const { id, createdAt, voice, source, request } = failed;
+      const turn: Turn = { id, createdAt, voice, source, target: "" };
+      setTurns((all) => all.map((t) => (t.id === id ? turn : t)));
+      enqueue(turn, request, false);
+    },
+    [enqueue],
+  );
+
+  return { turns, pending, stage, translate, retry };
 }

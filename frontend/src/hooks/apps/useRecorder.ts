@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { microphoneError } from "@/utils/microphone";
+import { LevelMeter } from "@/lib/levelMeter";
+import { microphoneError, MISSING_MICROPHONE, openMicrophone } from "@/utils/microphone";
 
 interface Options {
   maxSeconds: number;
-  onRecorded: (audio: Blob) => void;
+  microphone: string;
+  onRecorded: (audio: Blob, seconds: number) => void;
   onError: (message: string) => void;
 }
 
-export function useRecorder({ maxSeconds, onRecorded, onError }: Options) {
+export function useRecorder({ maxSeconds, microphone, onRecorded, onError }: Options) {
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [meter] = useState(() => new LevelMeter());
   const recorder = useRef<MediaRecorder | null>(null);
   const starting = useRef(false);
   const mounted = useRef(true);
-  const callbacks = useRef({ onRecorded, onError });
+  const callbacks = useRef({ microphone, onRecorded, onError });
 
   useEffect(() => {
-    callbacks.current = { onRecorded, onError };
+    callbacks.current = { microphone, onRecorded, onError };
   });
 
   const stop = useCallback(() => {
@@ -28,11 +31,19 @@ export function useRecorder({ maxSeconds, onRecorded, onError }: Options) {
     if (starting.current || recorder.current) return;
     starting.current = true;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const release = () => stream.getTracks().forEach((track) => track.stop());
+      const { stream, missing } = await openMicrophone(callbacks.current.microphone);
+      const context = new AudioContext();
+      const release = () => {
+        meter.disconnect();
+        stream.getTracks().forEach((track) => track.stop());
+        void context.close();
+      };
       if (!mounted.current) return release();
+      if (missing) callbacks.current.onError(MISSING_MICROPHONE);
+      meter.connect(context, stream);
 
       const chunks: Blob[] = [];
+      const started = performance.now();
       const current = new MediaRecorder(stream);
       current.ondataavailable = (event) => chunks.push(event.data);
       current.onstop = () => {
@@ -40,7 +51,10 @@ export function useRecorder({ maxSeconds, onRecorded, onError }: Options) {
         recorder.current = null;
         if (!mounted.current) return;
         setRecording(false);
-        callbacks.current.onRecorded(new Blob(chunks, { type: current.mimeType }));
+        callbacks.current.onRecorded(
+          new Blob(chunks, { type: current.mimeType }),
+          (performance.now() - started) / 1000,
+        );
       };
       current.start();
       recorder.current = current;
@@ -51,7 +65,7 @@ export function useRecorder({ maxSeconds, onRecorded, onError }: Options) {
     } finally {
       starting.current = false;
     }
-  }, []);
+  }, [meter]);
 
   useEffect(() => {
     if (!recording) return;
@@ -73,5 +87,5 @@ export function useRecorder({ maxSeconds, onRecorded, onError }: Options) {
     };
   }, [stop]);
 
-  return { recording, seconds, start, stop };
+  return { recording, seconds, meter, start, stop };
 }
