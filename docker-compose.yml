@@ -160,7 +160,7 @@ services:
     build: ./frontend
     image: voice-translate-rt-web
     ports:
-      - "127.0.0.1:${WEB_PORT:-3000}:8080"
+      - "127.0.0.1:${WEB_PORT:-3100}:8080"
     depends_on: [pipeline, tts]
     restart: unless-stopped
 

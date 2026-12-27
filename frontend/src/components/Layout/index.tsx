@@ -5,6 +5,7 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import Navigation from "@/components/Navigation";
 import NoticeBar from "@/components/NoticeBar";
 import PlayerBar from "@/components/PlayerBar";
+import UpdateNotice from "@/components/UpdateNotice";
 import { APP_NAME } from "@/constants";
 import { SECTIONS } from "@/routes";
 import { Main, Shell, SkipLink } from "./styled";
@@ -37,6 +38,7 @@ const Layout: FC<PropsWithChildren> = ({ children }) => {
       </Main>
       <PlayerBar />
       <NoticeBar />
+      <UpdateNotice />
     </Shell>
   );
 };
