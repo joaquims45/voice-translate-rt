@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -14,6 +15,10 @@ from pydantic import BaseModel
 from .audio import join_wavs
 from .config import Settings
 from .text import MIN_CHUNK_CHARS, split_text
+from .trim import MAX_CHARS as MAX_CHECKED_CHARS
+from .trim import trim_extra_speech
+
+logger = logging.getLogger("uvicorn.error")
 
 # With less guidance than this, the voice model often repeats very short texts
 # ("Hello. Hello."). Accent matters little in them.
@@ -123,26 +128,59 @@ def create_app(
             raise HTTPException(502, "The translate service returned no text")
         return translated
 
+    async def words_heard(wav: bytes) -> list[dict]:
+        response = await call(
+            app.state.client,
+            "stt",
+            f"{settings.stt_url}/v1/transcribe",
+            files={"file": ("generated.wav", wav)},
+            data={"language": "en", "words": "true"},
+        )
+        return response.json()["words"]
+
+    async def synthesize_chunk(
+        text: str, voice: str | None, cfg_weight: float
+    ) -> bytes:
+        response = await call(
+            app.state.client,
+            "tts",
+            f"{settings.tts_url}/v1/synthesize",
+            json={
+                "text": text,
+                "voice": voice or None,
+                "language": "en",
+                "cfg_weight": cfg_weight,
+            },
+        )
+        return response.content
+
+    async def synthesize_short(
+        text: str, voice: str | None, cfg_weight: float
+    ) -> bytes:
+        """Listen to the result, since the voice model often fails here."""
+        if len(text) < MIN_CHUNK_CHARS:
+            cfg_weight = max(cfg_weight, SHORT_TEXT_CFG_WEIGHT)
+        wav = await synthesize_chunk(text, voice, cfg_weight)
+        try:
+            words = await words_heard(wav)
+            if not words:
+                # Only noise came out. Rare enough for one more attempt to do.
+                wav = await synthesize_chunk(text, voice, cfg_weight)
+                words = await words_heard(wav)
+        except HTTPException as exc:
+            # Imperfect audio is better than none.
+            logger.warning("Could not check the generated audio: %s", exc.detail)
+            return wav
+        return trim_extra_speech(wav, text, words)
+
     async def synthesize(
         text: str, voice: str | None, cfg_weight: float
     ) -> AsyncIterator[bytes]:
         """Yield one WAV file per sentence, as soon as each one is ready."""
         for chunk in split_text(text):
-            short = len(chunk) < MIN_CHUNK_CHARS
-            response = await call(
-                app.state.client,
-                "tts",
-                f"{settings.tts_url}/v1/synthesize",
-                json={
-                    "text": chunk,
-                    "voice": voice or None,
-                    "language": "en",
-                    "cfg_weight": max(cfg_weight, SHORT_TEXT_CFG_WEIGHT)
-                    if short
-                    else cfg_weight,
-                },
-            )
-            yield response.content
+            short = len(chunk) <= MAX_CHECKED_CHARS
+            generate = synthesize_short if short else synthesize_chunk
+            yield await generate(chunk, voice, cfg_weight)
 
     @app.post("/v1/speech-translate")
     async def speech_translate(

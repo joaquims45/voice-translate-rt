@@ -17,6 +17,9 @@ class FakeServices:
     def __init__(self):
         self.overrides = {}
         self.synthesized = []
+        self.checked = 0
+        self.check_fails = False
+        self.heard = [{"start": 0.0, "end": 0.9, "text": "Hello."}]
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         host = request.url.host
@@ -27,6 +30,11 @@ class FakeServices:
             return override
         if request.url.path == "/health":
             return httpx.Response(200, json={"status": "ready"})
+        if host == "stt" and b"generated.wav" in request.content:
+            self.checked += 1
+            if self.check_fails:
+                return httpx.Response(500)
+            return httpx.Response(200, json={"text": "", "words": self.heard})
         if host == "stt":
             return httpx.Response(200, json={"text": "Hola.", "audio_seconds": 1.0})
         if host == "translate":
@@ -149,3 +157,31 @@ def test_stream_reports_later_failures_as_event(client, services):
     assert [e["type"] for e in events] == ["transcription", "translation", "error"]
     assert events[-1]["status"] == 404
     assert events[-1]["detail"] == {"service": "tts", "error": "Voice not found"}
+
+
+def test_repeated_short_text_is_trimmed(client, services):
+    services.heard = [
+        {"start": 0.0, "end": 0.4, "text": "Hello,"},
+        {"start": 0.5, "end": 0.9, "text": "hello."},
+    ]
+    assert post(client).json()["audio_seconds"] < 0.7
+
+
+def test_audio_is_kept_when_it_cannot_be_checked(client, services):
+    services.check_fails = True
+    response = post(client)
+    assert response.status_code == 200
+    assert response.json()["audio_seconds"] == 1.0
+
+
+def test_long_texts_are_not_checked(client, services):
+    text = "This sentence is long enough not to need any checking."
+    services.overrides["translate"] = httpx.Response(200, json={"text": text})
+    assert post(client).status_code == 200
+    assert services.checked == 0
+
+
+def test_audio_without_words_is_generated_once_more(client, services):
+    services.heard = []
+    assert post(client).status_code == 200
+    assert len(services.synthesized) == 2
